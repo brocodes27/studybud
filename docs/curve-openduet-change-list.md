@@ -1,7 +1,7 @@
 # Curve change list: guided study and proactive assistance
 
 Date: 2026-10-29
-Status: Implemented locally and verified on 2026-10-29. Deployment and a first-time-user study remain outstanding. See [implementation and validation](curve-guided-study-implementation.md).
+Status: Implemented, verified and deployed on 2026-10-29. A live signed-in journey and first-time-user study remain outstanding. See [implementation and validation](curve-guided-study-implementation.md).
 
 ## Governing product requirement
 

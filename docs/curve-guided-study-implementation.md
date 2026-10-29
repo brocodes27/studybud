@@ -24,10 +24,14 @@ Implemented locally on 2026-10-29 from [the accepted change list](curve-openduet
 - Independent source review identified and corrected flow, retention, retry and ownership issues. The local Codex CLI review could not run because its configured model and a fallback model were rejected by the account; independent code/security review was used instead.
 - Browser checks at desktop and 390 × 844 used invented data in `/tests/guided-study.html`. Verified material/scope handoff, explanation → practice → saved outcome, rest state, memory correction, invalid timezone recovery and routine pause. Unit/fixture checks also cover interrupted progress, completed work, hidden suggestions and research failure. Screenshots: [desktop](research-evidence/curve-guided-desktop.png), [mobile](research-evidence/curve-guided-mobile.png).
 
-## Deployment and remaining verification
+## Production deployment — 29 October 2026
 
-No live database or production deployment was changed. Apply `supabase/migrations/20261029132324_guided_study_routines.sql`, then redeploy `workspace-agent`, `workspace-research`, and the `workspace-voice-session` caller of the shared workspace module, and publish the frontend. Existing scheduler/provider secrets are reused.
+Published to [www.curveapp.tech](https://www.curveapp.tech) from clean source commit `3880e35d3318db3aade9a178a10ae6f2fd6bdb7b`. Vercel deployment `dpl_X3dov2REC8kTp46Q266N9TzJGzUY` completed its production build and domain alias. The deployment source excluded unrelated untracked folders.
 
-Live signed-in persistence, provider generation and scheduled execution have not been exercised. The browser preview uses the production components and decision helpers with fixture action handlers; it does not establish live-account behavior. A first-time-user study is still needed to establish whether people can complete the flow without explanation.
+Applied `supabase/migrations/20261029132324_guided_study_routines.sql` to project `yjdcshkqgzcubniinwoc`. The filename matches the version recorded by Supabase. Deployed `workspace-agent` v22, `workspace-research` v8, and `workspace-voice-session` v19, preserving their authentication settings and reusing existing secrets.
+
+Live checks: production HTTP 200; entry → Curve → workspace asset chain points to the new build; guided action, memory, routine and analytics markers are present. All three function endpoints return HTTP 401 without authentication. SQL checks confirm the new JSONB column, invoker function, service-only claim grants, claim fencing and active research scheduler. Security advisors report no new findings and no workspace findings relative to the pre-release baseline. Recorded evidence is in [curve-guided-release.json](research-evidence/curve-guided-release.json).
+
+A real signed-in study session, live provider generation and a newly configured routine have not been exercised. The browser preview uses the production components and decision helpers with fixture action handlers; it does not establish live-account behavior. A first-time-user study is still needed to establish whether people can complete the flow without explanation.
 
 Research artifact reads and unresolved-action reads remain bounded to 100 nonempty deliveries and 200 eligible action records respectively. Existing owned artifacts remain stored in workspace state, and no enrollment-stage history is rewritten.

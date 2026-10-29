@@ -1,0 +1,27 @@
+{
+  "url": "https://www.curveapp.tech/",
+  "status": 200,
+  "entryScripts": [
+    "https://dub.sh/js/analytics.js",
+    "/assets/index-BY3_8eqV.js"
+  ],
+  "workspaceStatus": 200,
+  "workspaceSHA256": "50ff3313fbbd8389184ea3aedd0d6bcc0d12f1172481cfff401d0c89bf42f905",
+  "features": {
+    "guided-next-action": true,
+    "set_study_routine": true,
+    "update_learning_memory": true,
+    "curve_study_action": true
+  },
+  "date": "2026-10-29",
+  "sourceCommit": "3880e35d3318db3aade9a178a10ae6f2fd6bdb7b",
+  "deploymentId": "dpl_X3dov2REC8kTp46Q266N9TzJGzUY",
+  "migrationVersion": "20261029132324",
+  "functions": {
+    "workspace-agent": 22,
+    "workspace-research": 8,
+    "workspace-voice-session": 19
+  },
+  "unauthenticatedStatus": 401,
+  "newSecurityFindings": 0
+}
