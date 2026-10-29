@@ -1,8 +1,14 @@
+import { useAnalytics } from '../../hooks/useAnalytics';
+import { defaultRoutine } from '../../../supabase/functions/_shared/study-routines';
+import { GuidedToday } from './GuidedToday';
+import { MemoryPanel, RoutinePanel } from './StudySettings';
+import { StudyTasks } from './StudyTasks';
+import { createTabSelectionQueue } from './tabSelectionQueue';
 import { buildSemesterSchedule, localDate } from './semesterPlanner';
 import ReactMarkdown from 'react-markdown';
 import { AssessmentView, ResearchView } from './AssessmentView';
 import type { AssessmentDraftCache } from './useAssessmentDraft';
-import { assessmentLabel, assessmentForSession, type AssessmentArtifact, type ResearchStatus } from '../../../supabase/functions/_shared/learning-workflows';
+import { topicConfirmed, assessmentLabel, assessmentForSession, type AssessmentArtifact, type ResearchStatus } from '../../../supabase/functions/_shared/learning-workflows';
 import { useEffect, useRef, useState, FormEvent, KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -56,19 +62,20 @@ import {
   StudyPlanBanner,
 } from './WorkspaceViews';
 import { HomeView } from './DashboardHome';
-import { StageQueue } from '../../curve/StageQueue';
+
 import { CurveMark } from '../Preview';
 import { CurveOrb } from './CurveOrb';
 import { ActivityTabs } from './ActivityTabs';
-import { ResearchArrival } from './ResearchArrival';
-import { canPresentResearch, unreadResearch } from './researchBriefing';
+
+
 import './workspace.css';
 import './study-flow.css';
 
 export function AgentWorkspace() {
   const { user, fullName } = useAuth();
+  const { track } = useAnalytics();
   const preferences = useStudyPreferences();
-  const [, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [thread, setThread] = useState<WorkspaceThread>({
     id: 'local',
     state: emptyWorkspace(),
@@ -84,12 +91,31 @@ export function AgentWorkspace() {
   useEffect(() => { assessmentDrafts.current.clear(); },[user?.id]);
   const [research,setResearch] = useState<ResearchStatus | undefined>();
   const [actionError,setActionError] = useState('');
+  const navigationVersion = useRef(0);
+  const savedActiveId = useRef<string | null>(null);
+  const visitedActivities = useRef(new Set<string | null>());
+  const [activityRevision, setActivityRevision] = useState(0);
+  const tabSelection = useRef<ReturnType<typeof createTabSelectionQueue> | null>(null);
+  if (!tabSelection.current) tabSelection.current = createTabSelectionQueue(
+    async id => {
+      await activateWorkspaceArtifact(id);
+      savedActiveId.current = id;
+    },
+    (error, id) => {
+      setThread(current => current.state.activeId === id
+        ? { ...current, state: { ...current.state, activeId: savedActiveId.current } }
+        : current);
+      setActionError(error instanceof Error ? error.message : 'Could not save this tab. Please retry.');
+    },
+  );
+  useEffect(() => () => tabSelection.current?.clearPending(), []);
   const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const [workspaceError, setWorkspaceError] = useState('');
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
   const loadedUserRef = useRef<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [researchArrivalDismissed, setResearchArrivalDismissed] = useState(false);
+  const [setupRequested, setSetupRequested] = useState(false);
+  const [lastFailedTool, setLastFailedTool] = useState<WorkspaceTool | null>(null);
   const [mobileTab, setMobileTab] = useState<'chat' | 'workspace'>('workspace');
 
   // Library & sessions data for home state & fallback
@@ -166,7 +192,7 @@ export function AgentWorkspace() {
     if (loadedUserRef.current !== user.id) {
       loadedUserRef.current = user.id;
       setMessages([]);
-      setResearchArrivalDismissed(false);
+
       setThread({ id: 'local', state: emptyWorkspace(), updated_at: new Date().toISOString() });
     }
     setWorkspaceLoading(true);
@@ -177,6 +203,7 @@ export function AgentWorkspace() {
         if (cancelled) return;
         setResearch(snap.research);
         setSnapshot(snap);
+        savedActiveId.current = snap.thread.state.activeId;
         setThread(snap.thread);
         setMessages(current => mergeWorkspaceMessages(current, snap.messages));
       })
@@ -201,13 +228,18 @@ export function AgentWorkspace() {
           : [...filtered, event.action];
       });
     } else if (event.type === 'state') {
+      savedActiveId.current = event.thread.state.activeId;
       setThread(event.thread);
       if (event.thread.state.activeId) setMobileTab('workspace');
     } else if (event.type === 'done') {
-      if (refreshLibrary) setLibraryRevision(value => value + 1);
+      if (refreshLibrary) {
+        setLibraryRevision(value => value + 1);
+        setActivityRevision(value => value + 1);
+      }
       if (event.snapshot) {
         setResearch(event.snapshot.research);
         setSnapshot(event.snapshot);
+        savedActiveId.current = event.snapshot.thread.state.activeId;
         setThread(event.snapshot.thread);
         setMessages(current => mergeWorkspaceMessages(current, event.snapshot.messages));
       }
@@ -223,7 +255,7 @@ export function AgentWorkspace() {
   const handleSendMessage = async (textToSend?: string, signal?: AbortSignal) => {
     const text = (textToSend ?? input).trim();
     if (!text || operationRef.current || workspaceLoading || workspaceError) return;
-    setResearchArrivalDismissed(true);
+
     operationRef.current = true;
     setActionError('');
 
@@ -242,6 +274,7 @@ export function AgentWorkspace() {
     setMessages((prev) => [...prev, tempUserMsg]);
 
     try {
+      await tabSelection.current!.flush();
       const snap = await sendWorkspaceMessage(text, handleEvent, signal, tempUserMsg.id);
       if (snap) {
         setResearch(snap.research);
@@ -282,26 +315,28 @@ export function AgentWorkspace() {
 
   const runTool = async (tool: WorkspaceTool) => {
     if (operationRef.current || workspaceLoading || workspaceError) throw new Error('Please wait for the current action to finish.');
-    setResearchArrivalDismissed(true);
-    operationRef.current = true; setBusy(true); setActionError('');
-    try { await executeWorkspaceTool(tool,handleEvent); }
-    catch(e) { setActionError(e instanceof Error ? e.message : 'Could not finish. Please retry.'); throw e; }
+
+    operationRef.current = true; setBusy(true); setActionError(''); setLastFailedTool(null);
+    try { await tabSelection.current!.flush(); await track('curve_study_action',{action:tool.name,status:'started'}); await executeWorkspaceTool(tool,handleEvent); await track('curve_study_action',{action:tool.name,status:'completed'}); }
+    catch(e) { void track('curve_study_action',{action:tool.name,status:'failed'}); setLastFailedTool(tool); setActionError(e instanceof Error ? e.message : 'Could not finish. Please retry.'); throw e; }
     finally { operationRef.current=false;setBusy(false);setStreamingText('');setRunningActions([]); }
   };
   const launchTool = (tool: WorkspaceTool) => { void runTool(tool).catch(()=>{}); };
 
   const handleSelectTab = async (artifactId: string | null) => {
     if (operationRef.current) return;
-    setResearchArrivalDismissed(true);
-    if (thread.state.checkpointId && artifactId !== null) {
+
+    if (thread.state.checkpointId) {
       const target = artifacts.find(a => a.id === artifactId);
       const isCurrentCheck = target && ((target.kind === 'session' && target.sessionId === thread.state.checkpointId) || (target.kind === 'assessment' && target.sessionIds.includes(thread.state.checkpointId)));
       if (!isCurrentCheck) {
-        const confirmQuit = window.confirm("You have an independent check in progress. Would you like to end the check and switch activities?");
+        const confirmQuit = artifactId === null || window.confirm("You have an independent check in progress. Would you like to end the check and switch activities?");
         if (!confirmQuit) return;
-        operationRef.current = true; setBusy(true); setActionError('');
+        operationRef.current = true; setBusy(true); setActionError(''); setLastFailedTool(null);
         try {
-          await activateWorkspaceArtifact(artifactId, handleEvent, true);
+          await tabSelection.current!.flush();
+          await activateWorkspaceArtifact(artifactId, event => handleEvent(event, false), true);
+          savedActiveId.current = artifactId;
         } catch (e) {
           setActionError(e instanceof Error ? e.message : 'Could not switch tabs.');
         } finally {
@@ -311,16 +346,11 @@ export function AgentWorkspace() {
       }
     }
     if (artifactId === thread.state.activeId) return;
-    const previousActiveId = thread.state.activeId;
-    // The artifact is already loaded; only persisting the selection needs the server.
+    // Navigation stays local; saves are serialized and coalesced in the background.
+    navigationVersion.current += 1;
     setThread(current => ({ ...current, state: { ...current.state, activeId: artifactId } }));
-    operationRef.current=true;setBusy(true);setActionError('');
-    try { await activateWorkspaceArtifact(artifactId, event => handleEvent(event, false)); }
-    catch(e) {
-      setThread(current => ({ ...current, state: { ...current.state, activeId: previousActiveId } }));
-      setActionError(e instanceof Error ? e.message : 'Could not switch tabs.');
-    }
-    finally {operationRef.current=false;setBusy(false);}
+    setActionError('');
+    tabSelection.current!.select(artifactId);
   };
 
   const handleQuitCheckpoint = () => runTool({ name: 'cancel_checkpoint', args: {} });
@@ -332,11 +362,13 @@ export function AgentWorkspace() {
     if (!user || workspaceLoading || workspaceError) return;
     let cancelled=false;
     const refresh=async()=>{
-      if(operationRef.current || document.visibilityState==='hidden')return;
+      if(operationRef.current || tabSelection.current!.pending || document.visibilityState==='hidden')return;
       const before=thread.updated_at;
-      try {const snap=await loadWorkspaceSnapshot();if(cancelled || operationRef.current)return;
+      const navigation = navigationVersion.current;
+      try {const snap=await loadWorkspaceSnapshot();if(cancelled || operationRef.current || tabSelection.current!.pending || navigation !== navigationVersion.current)return;
         setThread(current=>current.updated_at===before ? snap.thread : current);
         setResearch(snap.research);
+        setSnapshot(snap);
         setMessages(current=>mergeWorkspaceMessages(current,snap.messages));
       }catch{/* Existing saved work stays visible; foreground retry remains available. */}
     };
@@ -348,7 +380,7 @@ export function AgentWorkspace() {
   const handlePlanStepClick = (step: StudyPlanStep) => {
     if (step.materialId) {
       launchTool({
-        name: step.kind === 'learn' ? 'explain' : 'start_practice',
+        name: 'start_guided_study',
         args: {
           materialId: step.materialId,
           topic: step.topic,
@@ -384,6 +416,8 @@ export function AgentWorkspace() {
       onboarding_answers: { ...existingAnswers, semester_plan: newPlan, day_one_plan: newStudyPlan, semester_stage: newPlan.stage },
     }).eq('user_id', user.id).select('user_id').single();
     if (saveError) throw new Error('Could not save your updated plan. Your answers are still here.');
+    setSetupRequested(false);
+    requestAnimationFrame(()=>document.getElementById('guided-next-action')?.focus());
     setSemesterPlan(newPlan);
     setUserCourses(newPlan.courses.map(course => course.course));
     try { localStorage.setItem(`curve:semester-plan:${user.id}`, JSON.stringify(newPlan)); } catch {}
@@ -412,14 +446,19 @@ export function AgentWorkspace() {
 
   const handleOpenMaterial = (m: Material) => launchTool({name:'open_material',args:{materialId:m.id}});
   const handleOpenSession = (sessionId:string) => launchTool({name:'resume_session',args:{sessionId}});
-  const handleStartPracticeFromMaterial = (material:Material,topic:string) => launchTool({name:'open_assessment',args:{goal:`Study ${topic}`,materialId:material.id,topic}});
+  const handleStartPracticeFromMaterial = (material:Material,topic:string) => launchTool(topicConfirmed(material.metadata,topic) ? {name:'start_guided_study',args:{materialId:material.id,topic}} : {name:'open_assessment',args:{goal:`Study ${topic}`,materialId:material.id,topic}});
   const handleOpenCitation = (c:Citation) => launchTool({name:'open_material',args:{materialId:c.materialId,page:c.page}});
 
   // Active artifact
   const artifacts = thread.state.artifacts || [];
-  const unreadBriefs = unreadResearch(thread.state);
-  const presentResearch = !workspaceLoading && !workspaceError && !researchArrivalDismissed && unreadBriefs.length > 0 && canPresentResearch(thread.state);
-  const activeArtifact = presentResearch ? undefined : artifacts.find((a) => a.id === thread.state.activeId);
+  const activeArtifact = artifacts.find((a) => a.id === thread.state.activeId);
+  const activeActivityId = activeArtifact?.id || null;
+  useEffect(()=>{
+    const canvas = document.getElementById('study-canvas');
+    canvas?.focus({preventScroll:true});
+  },[activeActivityId]);
+  visitedActivities.current.add(activeActivityId);
+  const visitedArtifacts = [undefined, ...artifacts].filter(artifact => visitedActivities.current.has(artifact?.id || null));
   const activityTitle = (artifact: typeof artifacts[number]) => artifact.kind === 'assessment' ? assessmentLabel(artifact) : artifact.title;
 
   return (
@@ -573,6 +612,7 @@ export function AgentWorkspace() {
           {actionError && (
             <div role="alert" className="learn-error" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <span>{actionError}</span>
+            {lastFailedTool && <button type="button" className="learn-button subtle small" disabled={busy} onClick={()=>launchTool(lastFailedTool)}>Try again</button>}
               {thread.state.checkpointId && (
                 <button
                   type="button"
@@ -711,7 +751,7 @@ export function AgentWorkspace() {
       {/* Study activity and artifact workspace */}
       <main className="agent-working-pane">
         <a className="flow-skip-link" href="#study-canvas">Skip to study space</a>
-        <ActivityTabs artifacts={artifacts} activeId={activeArtifact?.id} busy={busy || workspaceLoading} revealIds={presentResearch ? unreadBriefs.map(brief => brief.id) : []} reviewedIds={thread.state.reviewedArtifactIds} onSelect={id => { void handleSelectTab(id); }} onClose={id => { void handleCloseTab(id).catch(() => {}); }}/>
+        <ActivityTabs artifacts={artifacts} activeId={activeArtifact?.id} busy={busy || workspaceLoading} reviewedIds={thread.state.reviewedArtifactIds} onSelect={id => { void handleSelectTab(id); }} onClose={id => { void handleCloseTab(id).catch(() => {}); }}/>
         <header className="workspace-toolbar">
           <span className="workspace-activity-title">{activeArtifact ? activityTitle(activeArtifact) : 'Your study space'}</span>
           {activeArtifact && activeArtifact.kind !== 'session' && !(activeArtifact.kind === 'assessment' && activeArtifact.status === 'assessing') && (
@@ -735,11 +775,13 @@ export function AgentWorkspace() {
             <summary>Options</summary>
             <div className="workspace-options-panel">
               <button type="button" disabled={busy || workspaceLoading} onClick={e=>{e.currentTarget.closest('details')!.open=false;setShowUpload(true);}}><Plus size={16}/> Add material</button>
-              <button type="button" disabled={busy || workspaceLoading} onClick={e=>{e.currentTarget.closest('details')!.open=false;void handleSelectTab(null);}}><CalendarDays size={16}/> Adjust semester plan & exams</button>
+              <button type="button" disabled={busy || workspaceLoading} onClick={e=>{e.currentTarget.closest('details')!.open=false;setSetupRequested(true);void handleSelectTab(null);}}><CalendarDays size={16}/> Adjust semester plan & exams</button>
               <button type="button" disabled={busy || workspaceLoading} onClick={e=>{e.currentTarget.closest('details')!.open=false;launchTool({name:'open_assessment',args:{mode:'exam',goal:'Prepare for my upcoming exam based on what I already know.'}});}}>Prepare for an exam</button>
               <button type="button" disabled={busy || workspaceLoading} onClick={e=>{e.currentTarget.closest('details')!.open=false;launchTool({name:'open_exam_results',args:{goal:'Review an exam I took outside Curve and fix the gaps.'}});}}>Add external exam result</button>
+              <MemoryPanel memory={thread.state.learningMemory} busy={busy} onAction={runTool}/>
+              <RoutinePanel routine={{...(thread.state.studyRoutine || defaultRoutine(Intl.DateTimeFormat().resolvedOptions().timeZone)),enabled:research?.enabled ?? false}} busy={busy || !research} onAction={runTool}/>
               <div className="workspace-research-settings">
-                <label className="research-toggle"><input type="checkbox" checked={research?.enabled ?? true} disabled={busy || !research} onChange={e=>launchTool({name:'set_daily_research',args:{enabled:e.target.checked}})}/> Daily research</label>
+
                 <p className="research-status" role="status">{!research ? 'Loading research…' : research.enabled ? research.status === 'ready' ? 'Research is ready in your activities' : research.status === 'running' ? 'Research in progress' : research.status === 'failed' ? 'Research will retry automatically' : 'Research scheduled' : 'Research paused'}</p>
                 {research?.error && <p className="research-notice">{research.error}</p>}
               </div>
@@ -749,6 +791,7 @@ export function AgentWorkspace() {
         {actionError && (
           <div role="alert" className="learn-error workspace-action-error" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <span>{actionError}</span>
+            {lastFailedTool && <button type="button" className="learn-button subtle small" disabled={busy} onClick={()=>launchTool(lastFailedTool)}>Try again</button>}
             {thread.state.checkpointId && (
               <button
                 type="button"
@@ -767,11 +810,15 @@ export function AgentWorkspace() {
 
         {/* Working Area Canvas View */}
         <div className="agent-view-canvas" id="study-canvas" role="tabpanel" aria-labelledby={`activity-tab-${activeArtifact?.id || 'today'}`} tabIndex={-1}>
+          {visitedArtifacts.map(artifact => {
+            const selected = (artifact?.id || null) === activeActivityId;
+            const activeArtifact = artifact;
+            return <div key={artifact?.id || 'today'} hidden={!selected}>
           {activeArtifact ? (
             activeArtifact.kind === 'assessment' ? (
-              <AssessmentView drafts={assessmentDrafts.current} revision={thread.updated_at} key={activeArtifact.id} artifact={activeArtifact} materials={materials} busy={busy} onAction={runTool}/>
+              <AssessmentView onUpload={()=>setShowUpload(true)} drafts={assessmentDrafts.current} revision={String(activityRevision)} key={activeArtifact.id} artifact={activeArtifact} materials={materials} busy={busy} onAction={runTool}/>
             ) : activeArtifact.kind === 'research' ? (
-              <ResearchView key={activeArtifact.id} artifact={activeArtifact} busy={busy} reviewed={!!thread.state.reviewedArtifactIds?.includes(activeArtifact.id)} onNext={()=>launchTool({name:'review_artifact',args:{artifactId:activeArtifact.id}})} onClose={()=>{ void handleCloseTab(activeArtifact.id).catch(() => {}); }}/>
+              <ResearchView key={activeArtifact.id} artifact={activeArtifact} busy={busy} reviewed={!!thread.state.reviewedArtifactIds?.includes(activeArtifact.id)} onStart={()=>launchTool({name:'start_guided_study',args:{artifactId:activeArtifact.id,materialId:activeArtifact.materialId,topic:activeArtifact.topic}})} onHide={()=>launchTool({name:'hide_suggestion',args:{artifactId:activeArtifact.id}})} onNext={()=>launchTool({name:'review_artifact',args:{artifactId:activeArtifact.id}})} onClose={()=>{ void handleCloseTab(activeArtifact.id).catch(() => {}); }}/>
             ) : activeArtifact.kind === 'material' ? (
               <>
               <button type="button" className="learn-button subtle" disabled={busy} onClick={() => { void handleSelectTab(null); }}>Back to today’s plan</button>
@@ -805,7 +852,12 @@ export function AgentWorkspace() {
               }
               return (
                 <SessionView
-                  revision={thread.updated_at}
+                  onNextStudy={s=>{
+                    if (s.mode==='practice') launchTool({name:'start_practice',args:{materialId:s.material_id,topic:s.topic,mode:'checkpoint'}});
+                    else if (s.results?.some(r=>!r.correct || r.assisted)) launchTool({name:'explain',args:{materialId:s.material_id,topic:s.topic}});
+                    else launchTool({name:'resolve_task',args:{artifactId:activeArtifact.id}});
+                  }}
+                  revision={String(activityRevision)}
                   key={activeArtifact.sessionId}
                   sessionId={activeArtifact.sessionId}
                   onReturnToPlan={
@@ -820,6 +872,7 @@ export function AgentWorkspace() {
                   returnToPlanLabel={readyAssessment ? undefined : "Back to today’s plan →"}
                   nextTopic={nextTopicName}
                   onCompleted={(s) => {
+                    void track('curve_study_completed',{mode:s.mode,questionCount:s.results?.length || 0,correctWithoutHelp:s.results?.filter(r=>r.correct && !r.assisted).length || 0});
                     setSessions((prev) => [
                       s,
                       ...prev.filter((x) => x.id !== s.id),
@@ -840,6 +893,7 @@ export function AgentWorkspace() {
                 />
               );
             })() : activeArtifact.kind === 'explanation' ? (
+              <>
               <ExplanationView
                 title={activeArtifact.title}
                 text={activeArtifact.text}
@@ -847,13 +901,18 @@ export function AgentWorkspace() {
                 ui={activeArtifact.ui}
                 onOpenCitation={handleOpenCitation}
               />
+              <section className="guided-continuation" aria-label="Next learning step"><strong>Try the idea yourself</strong><p>You’ve read the explanation. Work through a few questions with help available, then check what you remember.</p><div className="guided-actions"><button type="button" className="learn-button dark" disabled={busy} onClick={()=>launchTool({name:'start_practice',args:{materialId:activeArtifact.citations[0]?.materialId,topic:activeArtifact.title,mode:'practice'}})}>Try a few questions</button><button type="button" className="text-button" disabled={busy} onClick={()=>{void handleSelectTab(null);}}>Save and finish for now</button></div></section>
+              </>
             ) : activeArtifact.kind === 'progress' ? (
               <ProgressView sessions={sessions} />
             ) : null
           ) : (
             <HomeView
-              researchDesk={!workspaceLoading && !workspaceError ? <ResearchArrival briefs={unreadBriefs} firstName={fullName?.trim().split(/\s+/)[0] || 'friend'} research={research} busy={busy} onOpen={id => { void handleSelectTab(id); }} /> : undefined}
-              stageQueue={<StageQueue hideWhenEmpty />}
+              researchDesk={!workspaceLoading && !workspaceError && !libraryLoading && !libraryError ? <><GuidedToday materials={materials} sessions={sessions} state={thread.state} plan={semesterPlan} research={research} busy={busy} onAction={launchTool} onOpen={id=>{void handleSelectTab(id);}} onSession={handleOpenSession} onSetup={()=>setSetupRequested(true)} onUpload={()=>setShowUpload(true)}/><StudyTasks onRetry={(id,tool)=>{void (async()=>{await runTool({name:'resolve_task',args:{artifactId:id}});await runTool(tool);})().catch(()=>{});}} tasks={snapshot?.tasks} state={thread.state} sessions={sessions} research={research} busy={busy} onOpen={id=>{void handleSelectTab(id);}} onAction={launchTool}/></> : undefined}
+              guided
+              setupRequested={setupRequested}
+              onSetupFinished={()=>setSetupRequested(false)}
+
               onLoadMaterial={material => fetchMaterial(material.id, user!.id)}
               onConfirmMaterial={async material => {
                 if (!user) throw new Error('Sign in again to save your topics.');
@@ -882,6 +941,8 @@ export function AgentWorkspace() {
               }}
             />
           )}
+            </div>;
+          })}
         </div>
       </main>
 
@@ -893,6 +954,7 @@ export function AgentWorkspace() {
             setShowUpload(false);
             setLibraryRevision(value => value + 1);
             setMaterials((prev) => [newMat, ...prev.filter(material => material.id !== newMat.id)]);
+            if (activeArtifact?.kind === 'assessment' && activeArtifact.status === 'setup') return;
             if (semesterPlan) handleOpenMaterial(newMat);
             else void handleSelectTab(null);
           }}

@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { topicConfirmed } from '../../../supabase/functions/_shared/learning-workflows';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, BookOpen, Check, Clock3, FileText, Plus, Search, X } from 'lucide-react';
 import { independentAccuracy, weeklyActivity, type Material, type StudySession } from '../model';
@@ -16,8 +17,11 @@ export function HomeView({
   materials, sessions, firstName, loading = false, error = '', busy = false,
   semesterPlan = null, initialCourses = [], onSaveSemesterPlan, onStartPlanStep,
   onReviewExam, onRetry, onOpenMaterial, onOpenSession, onUploadClick, onPromptClick,
-  stageQueue, onConfirmMaterial, onLoadMaterial, researchDesk,
+  stageQueue, onConfirmMaterial, onLoadMaterial, researchDesk, guided = false, setupRequested = false, onSetupFinished,
 }: {
+  guided?: boolean;
+  setupRequested?: boolean;
+  onSetupFinished?: () => void;
   materials: Material[];
   sessions: StudySession[];
   firstName: string;
@@ -41,11 +45,12 @@ export function HomeView({
 }) {
   const [query, setQuery] = useState('');
   const [isEditingSemester, setIsEditingSemester] = useState(false);
+  useEffect(()=>{if(setupRequested){const setup=document.getElementById('study-starting-point');setup?.focus();setup?.scrollIntoView({block:'start'});}},[setupRequested]);
   const pending = sessions.find(s => !s.completed_at && s.questions?.length);
   const accuracy = independentAccuracy(sessions);
   const activity = weeklyActivity(sessions);
   const weeklyTotal = activity.reduce((sum, day) => sum + day.practice + day.checkpoint, 0);
-  const topicCount = materials.filter(m => m.metadata.confirmed).reduce((sum, m) => sum + (m.metadata.topics?.length || 0), 0);
+  const topicCount = materials.reduce((sum,m)=>sum+(m.metadata.topics || []).filter(topic=>topicConfirmed(m.metadata,topic)).length,0);
   const ready = topicCount > 0;
   const visible = materials.filter(m => `${m.title} ${m.metadata.course || ''} ${(m.metadata.topics || []).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase()));
   const courses = initialCourses.length ? initialCourses : [...new Set(materials.map(m => m.metadata.course).filter(Boolean))] as string[];
@@ -74,11 +79,13 @@ export function HomeView({
             <div><span className="flow-stat-icon"><FileText size={16} /></span><p><strong>{topicCount}</strong><span>confirmed topic{topicCount === 1 ? '' : 's'}</span></p></div>
           </div>
           {stageQueue}
-          {pending && <section className="flow-resume" aria-label="Saved session">
+          {!guided && pending && <section className="flow-resume" aria-label="Saved session">
             <Clock3 size={18} /><div><span>Right where you left off</span><strong>{pending.topic}</strong></div>
             <button type="button" className="flow-text-button" disabled={busy} onClick={() => onOpenSession(pending.id)}>Resume <ArrowRight size={16} /></button>
           </section>}
-          {semesterPlan && !isEditingSemester ? (
+          <div id="study-starting-point" tabIndex={-1}>
+          {semesterPlan && !isEditingSemester && !setupRequested ? (
+            <details open={guided ? undefined : true}><summary>Your semester plan & exams</summary>
             <SemesterRoadmapView
               plan={semesterPlan} materials={materials} sessions={sessions} busy={busy}
               onOpenSession={onOpenSession} onEditPlan={() => setIsEditingSemester(true)}
@@ -93,7 +100,7 @@ export function HomeView({
                 if (onReviewExam) onReviewExam(exam);
                 else onPromptClick(`Help me review ${exam.title} (${exam.course}) and identify gaps. Use my recorded results to understand what needs attention.`);
               }}
-            />
+            /></details>
           ) : !semesterPlan && !isEditingSemester ? (
             <MaterialFirstSetup materials={materials} busy={busy} onUploadClick={onUploadClick}
               onConfirmMaterial={onConfirmMaterial} onLoadMaterial={onLoadMaterial}
@@ -101,10 +108,11 @@ export function HomeView({
               onManualSetup={() => setIsEditingSemester(true)} />
           ) : (
             <SemesterIntake materials={materials} initialCourses={courses} initialPlan={semesterPlan}
-              onSavePlan={async (plan, studyPlan) => { await onSaveSemesterPlan?.(plan, studyPlan); setIsEditingSemester(false); }}
-              onCancel={() => setIsEditingSemester(false)}
+              onSavePlan={async (plan, studyPlan) => { await onSaveSemesterPlan?.(plan, studyPlan); setIsEditingSemester(false); onSetupFinished?.(); }}
+              onCancel={() => {setIsEditingSemester(false);onSetupFinished?.();}}
               onUploadSyllabusClick={onUploadClick} busy={busy} />
           )}
+          </div>
           <div className="flow-support-grid">
             <section className="flow-library" aria-labelledby="flow-library-title">
               <header className="flow-section-heading"><div><p className="flow-eyebrow">Made from your materials</p><h2 id="flow-library-title">Your bookshelf</h2></div><Link to="/library" className="flow-text-button">View all <ArrowUpRight size={15} /></Link></header>

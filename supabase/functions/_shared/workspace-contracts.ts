@@ -1,3 +1,5 @@
+import type { StudyRoutine } from './study-routines.ts';
+import type { HiddenSuggestion } from './guided-study.ts';
 import type { InteractiveUI } from './interactive-ui.ts';
 import type { LearningMemory } from './learning-memory.ts';
 import { topicConfirmed, type TopicMetadata, type AssessmentArtifact, type ResearchArtifact, type ResearchStatus } from './learning-workflows.ts';
@@ -15,6 +17,9 @@ export type WorkspaceArtifact =
   | { id: string; kind: 'explanation'; title: string; text: string; citations: Citation[]; ui?: InteractiveUI }
   | { id: string; kind: 'progress'; title: string };
 export interface WorkspaceState {
+  studyRoutine?: StudyRoutine;
+  hiddenSuggestions?: HiddenSuggestion[];
+  resolvedTaskIds?: string[];
   learningMemory?: LearningMemory;
   artifacts: WorkspaceArtifact[];
   activeId: string | null;
@@ -23,10 +28,12 @@ export interface WorkspaceState {
   closedArtifactIds?: string[];
   reviewedArtifactIds?: string[];
 }
-export interface WorkspaceThread { id: string; state: WorkspaceState; updated_at: string }
+export interface WorkspaceThread { lease_id?:string|null; lease_until?:string|null; id: string; state: WorkspaceState; updated_at: string }
 export interface WorkspaceMessage { id: string; request_id?: string; role: 'user' | 'assistant'; content: string; created_at: string }
 export interface AgentAction { id: string; name: string; status: 'running' | 'completed' | 'failed'; error?: string }
+export interface WorkspaceTask { id:string; title:string; status:'working'|'failed'; createdAt:string; error?:string; tool?:WorkspaceTool }
 export interface WorkspaceSnapshot {
+  tasks?: WorkspaceTask[];
   research?: ResearchStatus; thread: WorkspaceThread; messages: WorkspaceMessage[] }
 export type WorkspaceEvent =
   | { type: 'text'; text: string }
@@ -35,7 +42,7 @@ export type WorkspaceEvent =
   | { type: 'done'; snapshot: WorkspaceSnapshot; result?: unknown }
   | { type: 'error'; error: string };
 export const emptyWorkspace = (): WorkspaceState => ({ artifacts: [], activeId: null, plan: null, checkpointId: null });
-export const TOOL_NAMES = ['open_assessment', 'open_exam_results', 'configure_assessment', 'begin_assessment', 'restart_assessment', 'complete_assessment', 'set_daily_research', 'review_artifact', 'close_artifact', 'cancel_checkpoint', 'find_materials', 'open_material', 'review_topics', 'build_plan', 'explain', 'start_practice', 'resume_session', 'read_question', 'select_answer', 'hint', 'submit_session', 'show_progress'] as const;
+export const TOOL_NAMES = ['open_assessment', 'open_exam_results', 'configure_assessment', 'begin_assessment', 'restart_assessment', 'complete_assessment', 'set_daily_research', 'set_study_routine', 'update_learning_memory', 'hide_suggestion', 'start_guided_study', 'resolve_task', 'retry_research', 'review_artifact', 'close_artifact', 'cancel_checkpoint', 'find_materials', 'open_material', 'review_topics', 'build_plan', 'explain', 'start_practice', 'resume_session', 'read_question', 'select_answer', 'hint', 'submit_session', 'show_progress'] as const;
 export type ToolName = typeof TOOL_NAMES[number];
 export interface WorkspaceTool { name: ToolName; args: Record<string, unknown> }
 export const CHECKPOINT_TOOLS: readonly string[] = ['read_question', 'select_answer', 'submit_session', 'resume_session', 'restart_assessment', 'close_artifact', 'cancel_checkpoint'];

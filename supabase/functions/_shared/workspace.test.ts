@@ -23,7 +23,7 @@ function store() {
   const messages: Record<string, unknown>[] = [];
   const db = { from(table: string) {
     const query = {
-      select: () => query, eq: () => query, order: () => query,
+      neq: () => query, in: () => query, select: () => query, eq: () => query, order: () => query,
       single: async () => ({data: thread(), error: null}),
       limit: async () => ({data: [...messages].reverse(), error: null}),
       upsert: async (message: Record<string, unknown>) => {
@@ -75,6 +75,18 @@ test('request reservation errors cannot bypass the durable lock', async () => {
   await assert.rejects(workspace.claim(access, thread(), 'request-1', 'message'), /still running/);
 });
 
+test('a preparation that lost its lease cannot overwrite newer workspace state or renew ownership',async()=>{
+  const t:any={...thread(),lease_id:'old-request',lease_until:'2026-10-29T00:00:00Z'};
+  const before=t.state,filters:any[]=[];
+  const q:any={eq:(...args:any[])=>{filters.push(args);return q;},gt:(...args:any[])=>{filters.push(args);return q;},select:()=>q,then:(resolve:any)=>resolve({data:[],error:null})};
+  const a:any={user:{id:'student'},admin:{from:()=>({update:()=>q})}};
+  await assert.rejects(workspace.saveState(a,t,{...t.state,activeId:'stale'}),/Could not save/);
+  assert.equal(t.state,before);
+  await assert.rejects(workspace.renewWorkspaceLease(a,t,'old-request'),/interrupted/);
+  assert.equal(t.lease_until,'2026-10-29T00:00:00Z');
+  assert.ok(filters.some(([key,value])=>key==='lease_id'&&value==='old-request'));
+});
+
 test('failed state writes preserve the previously saved state', async () => {
   const {access} = store();
   const t = thread(); const original = t.state;
@@ -101,6 +113,59 @@ function assessmentStore(topics = ['Algebra','Geometry'], confirmed = true) {
   }}};
   return {access:{sb:db,admin:db,user:{id:'user'}} as any,rows,material,generated:()=>generated};
 }
+
+test('memory controls update only the selected observation, reject unknown references, and preserve state on failed saves',async()=>{
+  const f=assessmentStore(),t:any=thread();
+  const entry=(topic?:string)=>({key:'focus_blocks',topic,kind:'observation',statement:'Short blocks helped.',adjustment:'Try short blocks.',focusMinutes:10,evidence:[{requestId:'r',sessionId:'s',quote:'Short blocks helped.',at:'2026-10-28T00:00:00Z'}]});
+  t.state.learningMemory={observations:[entry(),entry('Algebra')]};
+  await workspace.execute(f.access,t,{name:'update_learning_memory',args:{key:'focus_blocks',topic:'Algebra',statement:'Longer blocks helped with Algebra.'}},'correct',()=>{});
+  assert.equal(t.state.learningMemory.observations[0].statement,'Short blocks helped.');
+  assert.equal(t.state.learningMemory.observations[1].statement,'Longer blocks helped with Algebra.');
+  assert.equal(t.state.learningMemory.observations[1].kind,'observation');
+  assert.equal(t.state.learningMemory.observations[1].focusMinutes,undefined);
+  await assert.rejects(workspace.execute(f.access,t,{name:'update_learning_memory',args:{key:'unknown',forget:true}},'unknown',()=>{}),/no longer available/);
+  const before=t.state;
+  const q:any={eq:()=>q,then:(resolve:any)=>resolve({error:{message:'failed'}})};
+  const failing={...f.access,admin:{from:()=>({select:()=>({eq:()=>({eq:()=>({maybeSingle:async()=>({data:null})})})}),update:()=>q})}};
+  await assert.rejects(workspace.execute(failing,t,{name:'update_learning_memory',args:{key:'focus_blocks',forget:true}},'failed',()=>{}));
+  assert.equal(t.state,before);
+  await workspace.execute(f.access,t,{name:'update_learning_memory',args:{key:'focus_blocks',topic:'Algebra',forget:true}},'forget',()=>{});
+  assert.equal(t.state.learningMemory.observations.length,1);
+  t.state.plan={minutes:30,steps:[{materialId:f.material.id,topic:'Algebra',kind:'learn',minutes:30}]};
+  await workspace.execute(f.access,t,{name:'update_learning_memory',args:{key:'focus_blocks',statement:'I prefer 15-minute study blocks.'}},'pace',()=>{});
+  assert.equal(t.state.learningMemory.observations[0].focusMinutes,15);
+  assert.deepEqual(t.state.plan.steps.map((step:any)=>step.minutes),[15,15]);
+  await workspace.execute(f.access,t,{name:'update_learning_memory',args:{key:'focus_blocks',statement:'20-minute blocks no longer work; I prefer 10-minute study sessions.'}},'ambiguous',()=>{});
+  assert.equal(t.state.learningMemory.observations[0].focusMinutes,undefined);
+});
+
+test('hiding a research suggestion suppresses its topic across future job identities without deleting work',async()=>{
+  const f=assessmentStore(),t:any=thread();
+  const artifact={id:'research:job:0',kind:'research',title:'Algebra',materialId:f.material.id,topic:'Algebra',text:'Saved brief',sources:[],createdAt:new Date().toISOString()};
+  t.state.artifacts=[artifact];t.state.activeId=artifact.id;
+  await workspace.execute(f.access,t,{name:'hide_suggestion',args:{artifactId:artifact.id}},'hide',()=>{});
+  assert.equal(t.state.activeId,null);assert.equal(t.state.artifacts.length,1);
+  assert.equal(t.state.hiddenSuggestions[0].materialId,f.material.id);
+  assert.ok(Date.parse(t.state.hiddenSuggestions[0].until)>Date.now()+13*86400000);
+  await assert.rejects(workspace.execute(f.access,t,{name:'hide_suggestion',args:{artifactId:'other-user-brief'}},'wrong',()=>{}),/no longer available/);
+});
+
+test('tasks cannot be marked resolved while an assessment still needs answers',async()=>{
+  const f=assessmentStore(),t:any=thread();
+  t.state.artifacts=[{id:'setup',kind:'assessment',status:'setup',targets:[],sessionIds:[],title:'Study'}];
+  await assert.rejects(workspace.execute(f.access,t,{name:'resolve_task',args:{artifactId:'setup'}},'resolve',()=>{}),/Finish this activity/);
+  t.state.artifacts[0].status='ready';t.state.activeId='setup';
+  await workspace.execute(f.access,t,{name:'resolve_task',args:{artifactId:'setup'}},'ready',()=>{});
+  assert.deepEqual(t.state.resolvedTaskIds,['setup']);assert.equal(t.state.activeId,null);assert.equal(t.state.artifacts.length,1);
+});
+
+test('guided study rejects unconfirmed and out-of-library topics before generation',async()=>{
+  const f=assessmentStore(['Algebra'],false),t:any=thread();
+  await assert.rejects(workspace.execute(f.access,t,{name:'start_guided_study',args:{materialId:f.material.id,topic:'Algebra'}},'unconfirmed',()=>{}),/confirm/);
+  f.material.metadata.confirmed=true;
+  await assert.rejects(workspace.execute(f.access,t,{name:'start_guided_study',args:{materialId:f.material.id,topic:'Invented'}},'wrong-topic',()=>{}),/confirm/);
+  assert.equal(f.generated(),0);assert.equal(t.state.artifacts.length,0);
+});
 test('assessment workflow checks each topic before creating a measured recovery plan',async()=>{
   const f=assessmentStore(), t:any=thread(), emit=()=>{};
   const materialId='00000000-0000-4000-8000-000000000001';

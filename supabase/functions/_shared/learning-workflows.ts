@@ -61,6 +61,7 @@ export interface AssessmentArtifact {
   issues?: { issue: string; evidence: string; action: string }[];
 }
 export interface ResearchArtifact {
+  couldNotCheck?: string[];
   id: string;
   kind: 'research';
   title: string;

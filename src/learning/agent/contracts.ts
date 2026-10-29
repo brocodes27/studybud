@@ -1,3 +1,7 @@
+import type { WorkspaceTask } from '../../../supabase/functions/_shared/workspace-contracts';
+export type { WorkspaceTask };
+import type { StudyRoutine } from '../../../supabase/functions/_shared/study-routines';
+import type { HiddenSuggestion } from '../../../supabase/functions/_shared/guided-study';
 import type { InteractiveUI } from '../../../supabase/functions/_shared/interactive-ui';
 import type { LearningMemory } from '../../../supabase/functions/_shared/learning-memory';
 import type { AssessmentArtifact, ResearchArtifact, ResearchStatus } from '../../../supabase/functions/_shared/learning-workflows';
@@ -77,6 +81,9 @@ export interface SemesterPlan {
 }
 
 export interface WorkspaceState {
+  studyRoutine?: StudyRoutine;
+  hiddenSuggestions?: HiddenSuggestion[];
+  resolvedTaskIds?: string[];
   learningMemory?: LearningMemory;
   artifacts: WorkspaceArtifact[];
   activeId: string | null;
@@ -88,6 +95,8 @@ export interface WorkspaceState {
 }
 
 export interface WorkspaceThread {
+  lease_id?:string|null;
+  lease_until?:string|null;
   id: string;
   state: WorkspaceState;
   updated_at: string;
@@ -117,6 +126,7 @@ export interface AgentAction {
 }
 
 export interface WorkspaceSnapshot {
+  tasks?: WorkspaceTask[];
   research?: ResearchStatus;
   thread: WorkspaceThread;
   messages: WorkspaceMessage[];
@@ -137,7 +147,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
 });
 
 export const TOOL_NAMES = [
-  'open_assessment', 'open_exam_results', 'configure_assessment', 'begin_assessment', 'restart_assessment', 'complete_assessment', 'set_daily_research', 'review_artifact', 'close_artifact', 'cancel_checkpoint', 'find_materials',
+  'open_assessment', 'open_exam_results', 'configure_assessment', 'begin_assessment', 'restart_assessment', 'complete_assessment', 'set_daily_research', 'set_study_routine', 'update_learning_memory', 'hide_suggestion', 'start_guided_study', 'resolve_task', 'retry_research', 'review_artifact', 'close_artifact', 'cancel_checkpoint', 'find_materials',
   'open_material',
   'review_topics',
   'build_plan',

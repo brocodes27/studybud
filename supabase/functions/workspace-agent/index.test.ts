@@ -20,7 +20,7 @@ before(async () => {
              export const authorize = async () => ({});
              export const threadFor = async () => globalThis.__assessmentChat.thread;
              export const snapshot = async () => ({thread:globalThis.__assessmentChat.thread,messages:[]});
-             export const claim = async () => ({}); export const finish = async () => {};
+             export const renewWorkspaceLease = async () => {}; export const claim = async () => ({}); export const finish = async () => {};
              export const message = async () => {};
              export const checkpointFor = async () => globalThis.__assessmentChat.checkpoint;
              export const contextFor = async () => ({state:globalThis.__assessmentChat.thread.state,learningAdaptation:globalThis.__assessmentChat.thread.state.learningMemory,library:[{metadata:{topics:['Algebra']}}],sessions:globalThis.__assessmentChat.sessions || []});
@@ -31,6 +31,19 @@ before(async () => {
   });
   await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
   handler=globals.__assessmentChatHandler;
+});
+
+test('saving and exiting a checkpoint finishes the request and sends a complete snapshot',async()=>{
+  globals.__assessmentChat={thread:{id:'thread',state:{artifacts:[{id:'session:check',kind:'session',sessionId:'check',title:'Algebra'}],activeId:'session:check',checkpointId:'check'}},checkpoint:{id:'check'},execute:async()=>{throw new Error('No new activity should start');}};
+  const response=await handler(new Request('https://project.supabase.co/functions/v1/workspace-agent',{
+    method:'POST',body:JSON.stringify({operation:'activate',artifactId:null,requestId:'11111111-1111-4111-8111-111111111111'}),
+  }));
+  const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(line));
+  assert.ok(events.some(e=>e.type==='done'));
+  assert.ok(!events.some(e=>e.type==='error'));
+  assert.equal(globals.__assessmentChat.thread.state.checkpointId,null);
+  assert.equal(globals.__assessmentChat.thread.state.activeId,null);
+  assert.equal(globals.__assessmentChat.thread.state.artifacts.length,1);
 });
 
 test('chat saves inferred scope, then yes pls starts it without another model confirmation',async()=>{

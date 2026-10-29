@@ -222,8 +222,10 @@ export function SessionView({
   nextTopic,
   returnToPlanLabel,
   onQuit,
+  onNextStudy,
 }: {
   sessionId: string;
+  onNextStudy?: (session: StudySession) => void;
   onCompleted?: (session: StudySession) => void;
   revision?: string;
   onReturnToPlan?: () => void;
@@ -430,10 +432,11 @@ export function SessionView({
             <p>
               {evidence.missed ? `${evidence.missed} answer${evidence.missed === 1 ? '' : 's'} to revisit. Review the explanations below; your next recommendation will use these results.` : evidence.assisted ? 'You got these right with some help. Try recalling them independently next time.' : 'Your results are saved. Take a break; we’ll use this evidence when choosing your next practice.'}
             </p>
+            {onNextStudy && <button type="button" className="learn-button dark" disabled={busy} onClick={()=>onNextStudy(session)}>{session.mode === 'practice' ? 'Check what I remember without hints' : evidence.missed || evidence.assisted ? 'Work through the remaining gap' : 'Finish for today'}</button>}
             {onReturnToPlan && (
               <button
                 type="button"
-                className="learn-button dark"
+                className="learn-button subtle"
                 style={{ marginTop: 16 }}
                 onClick={onReturnToPlan}
               >

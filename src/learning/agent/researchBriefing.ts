@@ -1,11 +1,10 @@
+import { visibleSuggestions } from '../../../supabase/functions/_shared/guided-study';
 import type { ResearchArtifact } from '../../../supabase/functions/_shared/learning-workflows';
 import type { WorkspaceState } from './contracts';
 
 export function unreadResearch(state: WorkspaceState): ResearchArtifact[] {
   const excluded = new Set([...(state.closedArtifactIds || []), ...(state.reviewedArtifactIds || [])]);
-  return state.artifacts.filter((artifact): artifact is ResearchArtifact =>
-    artifact.kind === 'research' && !!artifact.text.trim() && !excluded.has(artifact.id)
-  ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return visibleSuggestions(state.artifacts.filter((artifact): artifact is ResearchArtifact => artifact.kind === 'research'),state.hiddenSuggestions,[...excluded]);
 }
 
 export function canPresentResearch(state: WorkspaceState): boolean {

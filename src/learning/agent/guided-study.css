@@ -1,0 +1,29 @@
+.guided-today { margin-bottom: 24px; }
+.guided-primary { padding: clamp(22px,4vw,40px); border-radius: var(--learn-radius); background: var(--learn-lavender); }
+.learn .guided-primary h1 { font-size: clamp(26px,3.3vw,40px); line-height: 1.15; max-width: 24ch; margin: 14px 0; overflow-wrap: anywhere; }
+.guided-primary > p { max-width: 66ch; line-height: 1.7; }
+.guided-duration,.guided-saved { display:flex; align-items:center; gap:8px; }
+.guided-primary .learn-button { margin-top: 12px; }
+.guided-small { font-size: 12px; color: var(--learn-muted); }
+.guided-primary .guided-small { margin-top: 16px; }
+.guided-brief,.guided-suggestions,.study-settings,.study-task-inbox { padding: 18px 0; border-bottom: 1px solid var(--learn-line); }
+.guided-today summary,.study-settings > summary,.study-task-inbox > summary { cursor: pointer; font-size:14px; font-weight:600; padding:6px 0; }
+.guided-brief h2 { font-size:14px; margin:16px 0 6px; }
+.guided-brief p,.guided-suggestions p { font-size:13px; line-height:1.7; margin:8px 0; }
+.guided-suggestions article,.study-task-row,.study-memory-item { padding:16px 0; border-bottom:1px solid var(--learn-line); overflow-wrap:anywhere; }
+.guided-actions,.study-setting-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px; }
+.guided-continuation { padding:20px; background:var(--learn-mint); border-radius:var(--learn-radius); margin:20px 0; }
+.guided-continuation p { font-size:14px; line-height:1.7; margin:8px 0 14px; }
+.study-settings { width:100%; }
+.study-settings label,.study-settings input,.study-settings select,.study-settings textarea { display:block; max-width:100%; }
+.study-settings label { font-size:13px; margin:14px 0; }
+.study-settings input:not([type=checkbox]),.study-settings select,.study-settings textarea { width:100%; box-sizing:border-box; margin-top:6px; border:1px solid var(--learn-line); border-radius:8px; padding:10px; color:var(--learn-ink); background:var(--learn-surface); font:inherit; }
+.study-settings input[type=checkbox] { display:inline-block; margin-right:8px; }
+.study-settings fieldset { border:0; padding:0; min-width:0; }
+.study-settings blockquote { margin:12px 0; border-left:2px solid var(--learn-line); padding-left:12px; font-size:13px; }
+.study-task-status { display:inline-block; border-radius:6px; padding:4px 8px; font-size:11px; background:var(--learn-blue); margin-bottom:8px; }
+.study-task-row p { font-size:13px; line-height:1.6; }
+.workspace-options-panel .study-settings { min-width:0; }
+.workspace-options-panel:has(.study-settings) { width:min(380px,calc(100vw - 48px)); max-height:70vh; overflow:auto; }
+.learn .guided-actions button:focus-visible,.learn .guided-today summary:focus-visible { outline:2px solid var(--learn-accent); outline-offset:4px; }
+@media(max-width:600px) { .guided-primary .learn-button { width:100%; justify-content:center; } .guided-actions { align-items:stretch; } .guided-actions .learn-button { width:100%; justify-content:center; } }

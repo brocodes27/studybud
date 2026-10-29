@@ -1,8 +1,10 @@
+import { studyAction as chooseStudyAction, suggestionKey } from './guided-study.ts';
+import { validateRoutine, nextRoutineAt } from './study-routines.ts';
 import { scopeLibrary, type SemesterScope } from './semester-scope.ts';
 import { INTERACTIVE_UI_GUIDE, parseInteractiveUI } from './interactive-ui.ts';
 import { initialAdaptation, ONBOARDING_ADAPTATION_GUIDE } from './onboarding-profile.ts';
 import { LEARNING_ADAPTATION_GUIDE, learningAdaptation, adaptPlan, adaptRecovery, performancePatterns } from './learning-memory.ts';
-import { RESULT_SOURCE_GUIDE, assessmentForSession, assessmentLabel, type AssessmentArtifact } from './learning-workflows.ts';
+import { topicConfirmed, RESULT_SOURCE_GUIDE, assessmentForSession, assessmentLabel, type AssessmentArtifact } from './learning-workflows.ts';
 import { assessmentAction } from './workspace-assessment.ts';
 import { searchTopicSources } from './research-topic.ts';
 import { researchSnapshot } from './workspace-research.ts';
@@ -20,6 +22,7 @@ import {
   type WorkspaceThread,
   type WorkspaceTool,
   type WorkspaceEvent,
+  type WorkspaceTask,
 } from './workspace-contracts.ts';
 
 export const toolGuide = `${ONBOARDING_ADAPTATION_GUIDE}\n${LEARNING_ADAPTATION_GUIDE}\n${RESULT_SOURCE_GUIDE}\nAvailable actions (name and args):
@@ -142,7 +145,7 @@ export async function threadFor(a: Access): Promise<WorkspaceThread> {
   if (createError) throw new HttpError('Could not load your saved conversation. Please retry.', 503);
   const { data, error } = await a.sb
     .from('curve_workspace_threads')
-    .select('id,state,updated_at')
+    .select('id,state,updated_at,lease_id,lease_until')
     .eq('user_id', a.user.id)
     .single();
   if (error || !data) throw new HttpError('Could not load your saved conversation. Please retry.', 503);
@@ -163,19 +166,27 @@ export async function snapshot(a: Access) {
   const known = new Set(thread.state.artifacts.map(t => t.id));
   const incoming = research.artifacts.filter(t => !closed.has(t.id) && !known.has(t.id));
   const artifacts = [...thread.state.artifacts, ...incoming].map(artifact => artifact.kind === 'assessment' && artifact.status === 'ready' && artifact.steps ? {...artifact,steps:adaptRecovery(artifact.steps,thread.state.learningMemory)} : artifact);
-  const state = {...thread.state, artifacts, activeId: !thread.state.checkpointId && !thread.state.activeId && incoming.length ? incoming[0].id : thread.state.activeId};
-  return { thread: {...thread,state}, messages: data.reverse(), research:research.status };
+  const state = {...thread.state, artifacts};
+  const names: Record<string,string> = {explain:'Preparing your explanation',start_guided_study:'Preparing your next study step',start_practice:'Preparing your questions',begin_assessment:'Preparing your knowledge check',restart_assessment:'Preparing a fresh check',complete_assessment:'Preparing your revision plan'};
+  const {data:actions,error:actionsError} = await a.sb.from('curve_workspace_actions').select('request_id,name,status,args,error,created_at').eq('thread_id',thread.id).in('name',Object.keys(names)).in('status',['running','failed']).order('created_at',{ascending:false}).limit(200);
+  if(actionsError) throw new HttpError('Could not load your saved tasks. Please retry.',503);
+  const tasks:WorkspaceTask[] = (actions || []).filter(row=>names[row.name] && ['running','failed'].includes(row.status)).map(row=>{
+    const activeLease = !!thread.lease_id && row.request_id.startsWith(`${thread.lease_id}:`) && Date.parse(thread.lease_until || '')>Date.now();
+    const interrupted = row.status==='running' && !activeLease && Date.now()-Date.parse(row.created_at)>180000;
+    return {id:`action:${row.request_id}`,title:names[row.name],status:row.status==='failed' || interrupted ? 'failed' : 'working',createdAt:row.created_at,
+      error:interrupted ? 'This preparation was interrupted. Your saved work is safe; try again.' : row.error || undefined,
+      tool:row.args && typeof row.args==='object' ? {name:row.name,args:row.args} : undefined};
+  });
+  return { thread: {...thread,state}, messages: data.reverse(), research:research.status,tasks };
 
 }
 
 export async function saveState(a: Access, thread: WorkspaceThread, state: WorkspaceState) {
   const updated_at = new Date().toISOString();
-  const { error } = await a.admin
-    .from('curve_workspace_threads')
-    .update({ state, updated_at })
-    .eq('id', thread.id)
-    .eq('user_id', a.user.id);
-  if (error) throw new HttpError('Could not save your workspace. Please retry.', 503);
+  let query = a.admin.from('curve_workspace_threads').update({state,updated_at}).eq('id',thread.id).eq('user_id',a.user.id);
+  if(thread.lease_id) query=query.eq('lease_id',thread.lease_id).gt('lease_until',updated_at).select('id');
+  const {data,error} = await query;
+  if (error || (thread.lease_id && !data?.length)) throw new HttpError('Could not save your workspace. Please retry.', 503);
   thread.state = state;
   thread.updated_at = updated_at;
 }
@@ -271,6 +282,7 @@ export async function stableId(seed: string) {
 export async function execute(a: Access, thread: WorkspaceThread, tool: WorkspaceTool, actionId: string, emit: (event: WorkspaceEvent) => void) {
   const checkpoint = await checkpointFor(a, thread);
   assertTool(tool.name, !!checkpoint);
+  if(thread.lease_id) await renewWorkspaceLease(a,thread,thread.lease_id);
   const args = tool.args || {};
   if (checkpoint && !['restart_assessment', 'close_artifact', 'cancel_checkpoint'].includes(tool.name) && args.sessionId !== checkpoint.id) throw new Error('Finish the current independent check first.');
   
@@ -284,7 +296,7 @@ export async function execute(a: Access, thread: WorkspaceThread, tool: Workspac
   emit({ type:'action', action: { id: actionId, name: tool.name, status:'running' } });
   
   try {
-    await a.admin.from('curve_workspace_actions').upsert({ thread_id: thread.id, request_id: actionId, name: tool.name, status:'running' });
+    await a.admin.from('curve_workspace_actions').upsert({ thread_id: thread.id, request_id: actionId, name: tool.name, status:'running', args:tool.args });
   } catch (_e) {
     // DB table not migrated yet
   }
@@ -316,7 +328,94 @@ async function perform(a: Access, thread: WorkspaceThread, tool: WorkspaceTool, 
   switch (tool.name) {
     case 'open_assessment': case 'open_exam_results': case 'configure_assessment': case 'begin_assessment': case 'restart_assessment': case 'complete_assessment':
       return assessmentAction(a,thread,tool,actionId);
+    case 'set_study_routine': {
+      const routine = validateRoutine(x.routine);
+      const next = nextRoutineAt(routine, new Date());
+      const state = {...thread.state,studyRoutine:routine};
+      const updated_at = new Date().toISOString();
+      let query = a.admin.from('curve_workspace_threads').update({state,updated_at,research_enabled:routine.enabled,research_next_at:next || new Date().toISOString()}).eq('id',thread.id).eq('user_id',a.user.id);
+      if(thread.lease_id) query=query.eq('lease_id',thread.lease_id).gt('lease_until',updated_at).select('id');
+      const {data,error}=await query;
+      if (error || (thread.lease_id && !data?.length)) throw new Error('Could not save your routine. Your choices are still here.');
+      thread.state=state;thread.updated_at=updated_at;
+      return {saved:true,routine,nextAt:next};
+    }
+    case 'update_learning_memory': {
+      const key = boundedText(x.key,64);
+      const topic = typeof x.topic === 'string' ? x.topic : undefined;
+      const observations = [...(thread.state.learningMemory?.observations || [])];
+      const index = observations.findIndex(o => o.key === key && o.topic === topic);
+      if (index < 0) throw new Error('This memory is no longer available. Refresh your study space.');
+      if (x.forget === true) observations.splice(index,1);
+      else {
+        const statement = boundedText(x.statement,240);
+        const spans=[...statement.matchAll(/\b(\d+)\s*(?:-\s*minute|minutes?|mins?)\b/gi)];
+        const statedMinutes=spans.length===1 && !/\b(?:no longer|not|never|avoid|don['’]t|do not)\b/i.test(statement) ? spans[0] : null;
+        const span=statedMinutes && /\b(blocks?|focus|sessions?|study)\b/i.test(statement) ? Number(statedMinutes[1]) : 0;
+        const focusMinutes=span>=5 && span<=60 ? span : undefined;
+        observations[index] = {...observations[index],statement,adjustment:focusMinutes ? `Use study blocks of up to ${focusMinutes} minutes when relevant.` : 'Follow this corrected study preference when relevant.',focusMinutes,evidence:[{requestId:actionId,sessionId:'preference',quote:statement,at:new Date().toISOString()}]};
+      }
+      const learningMemory={observations};
+      await saveState(a,thread,{...thread.state,learningMemory,plan:thread.state.plan ? adaptPlan(thread.state.plan,learningMemory) : null,artifacts:thread.state.artifacts.map(artifact=>artifact.kind==='assessment' && artifact.status==='ready' && artifact.steps ? {...artifact,steps:adaptRecovery(artifact.steps,learningMemory)} : artifact)});
+      return {saved:true};
+    }
+    case 'hide_suggestion': {
+      const artifact = thread.state.artifacts.find(t => t.id === x.artifactId && t.kind === 'research');
+      if (!artifact || artifact.kind !== 'research') throw new Error('This suggestion is no longer available.');
+      const hiddenSuggestions = (thread.state.hiddenSuggestions || []).filter(h => Date.parse(h.until) > Date.now() && suggestionKey(h.materialId,h.topic) !== suggestionKey(artifact.materialId,artifact.topic));
+      hiddenSuggestions.push({materialId:artifact.materialId,topic:artifact.topic,until:new Date(Date.now()+14*86400000).toISOString()});
+      await saveState(a,thread,{...thread.state,hiddenSuggestions:hiddenSuggestions.slice(-100),activeId:thread.state.activeId === artifact.id ? null : thread.state.activeId});
+      return {saved:true};
+    }
+    case 'resolve_task': {
+      if(typeof x.artifactId==='string' && x.artifactId.startsWith('action:')) {
+        const id=x.artifactId.slice(7);
+        const {data:action,error} = await a.sb.from('curve_workspace_actions').select('status,created_at').eq('thread_id',thread.id).eq('request_id',id).maybeSingle();
+        if(error || !action || !(action.status==='failed' || (action.status==='running' && Date.now()-Date.parse(action.created_at)>180000))) throw new Error('Only a failed or interrupted preparation can be dismissed.');
+        await saveState(a,thread,{...thread.state,resolvedTaskIds:[...new Set([...(thread.state.resolvedTaskIds || []),x.artifactId])].slice(-100)});
+        return {saved:true};
+      }
+      const artifact = thread.state.artifacts.find(t => t.id === x.artifactId);
+      if (!artifact) throw new Error('This task is no longer available.');
+      if (artifact.kind === 'assessment' && artifact.status !== 'ready') throw new Error('Finish this activity or use Save and exit.');
+      if (artifact.kind === 'session') {
+        const session = await sessionFor(a,artifact.sessionId);
+        if (!session.completed_at) throw new Error('Finish this session or use Save and exit.');
+      }
+      await saveState(a,thread,{...thread.state,resolvedTaskIds:[...new Set([...(thread.state.resolvedTaskIds || []),artifact.id])].slice(-100),activeId:thread.state.activeId === artifact.id ? null : thread.state.activeId});
+      return {saved:true};
+    }
+    case 'retry_research': {
+      const status = await researchSnapshot(a);
+      if (!status.status.enabled) throw new Error('Resume your study routine before retrying preparation.');
+      const {data:failed,error:readError} = await a.admin.from('curve_workspace_research').select('id,status,attempts').eq('user_id',a.user.id).order('updated_at',{ascending:false}).limit(1);
+      if (readError) throw new Error('Could not check the research task. Please retry.');
+      if (!failed?.[0] || failed[0].status !== 'failed') throw new Error('There is no failed research task to retry.');
+      const {error} = await a.admin.from('curve_workspace_research').update({attempts:0,updated_at:new Date().toISOString()}).eq('id',failed[0].id).eq('user_id',a.user.id).eq('status','failed');
+      if (error) throw new Error('Could not retry research. Please try again.');
+      const {error:scheduleError} = await a.admin.from('curve_workspace_threads').update({research_next_at:new Date().toISOString()}).eq('id',thread.id).eq('user_id',a.user.id);
+      if (scheduleError) throw new Error('Could not schedule the retry. Please try again.');
+      return {scheduled:true};
+    }
+    case 'start_guided_study': {
+      const library = await planningLibraryFor(a);
+      const material = library.find(m => m.id === x.materialId);
+      const topic = boundedText(x.topic);
+      if (!material || !topicConfirmed(material.metadata,topic)) throw new Error('Review and confirm this topic before starting.');
+      const {data:sessions,error} = await a.sb.from('curve_material_sessions').select('id,material_id,topic,mode,created_at,completed_at,results').eq('user_id',a.user.id).eq('material_id',material.id).order('created_at',{ascending:false}).limit(100);
+      if (error) throw new Error('Could not load your saved study progress. Please retry.');
+      const action = chooseStudyAction(material,topic,sessions || []);
+      const next: WorkspaceTool = action.sessionId ? {name:'resume_session',args:{sessionId:action.sessionId}}
+        : action.kind === 'learn' ? {name:'explain',args:{materialId:material.id,topic}} : {name:'start_practice',args:{materialId:material.id,topic,mode:action.kind === 'checkpoint' ? 'checkpoint' : 'practice'}};
+      const outcome = await perform(a,thread,next,actionId);
+      if (typeof x.artifactId === 'string') {
+        const source = thread.state.artifacts.find(item => item.id === x.artifactId && item.kind === 'research' && item.materialId === material.id && item.topic === topic);
+        if (source) await saveState(a,thread,{...thread.state,reviewedArtifactIds:[...new Set([...(thread.state.reviewedArtifactIds || []),source.id])].slice(-100)});
+      }
+      return outcome;
+    }
     case 'set_daily_research': {
+      if (thread.state.studyRoutine && typeof x.enabled === 'boolean') return perform(a,thread,{name:'set_study_routine',args:{routine:{...thread.state.studyRoutine,enabled:x.enabled}}},actionId);
       if (typeof x.enabled !== 'boolean') throw new Error('Choose whether daily research is enabled.');
       const {error} = await a.admin.from('curve_workspace_threads').update({research_enabled:x.enabled}).eq('id',thread.id).eq('user_id',a.user.id);
       if (error) throw new Error('Could not update daily research.');
@@ -368,6 +467,7 @@ async function perform(a: Access, thread: WorkspaceThread, tool: WorkspaceTool, 
     }
     case 'explain': {
       const m = await materialFor(a,x.materialId); const topic = boundedText(x.topic);
+      if (!topicConfirmed(m.metadata,topic)) throw new Error('Review and confirm this topic before starting.');
       let pages: {page:number;text:string;source?:{title:string;url:string}}[] = (m.metadata.pages || []).filter((p: {text:string}) => p.text).sort((p: {text:string},q: {text:string}) => Number(q.text.toLowerCase().includes(topic.toLowerCase())) - Number(p.text.toLowerCase().includes(topic.toLowerCase()))).slice(0,16).map((p: {page:number;text:string}) => ({page:p.page,text:p.text.slice(0,3000)}));
       const {data:startingPreferences,error:startingError} = await a.sb.from('curve_study_preferences').select('onboarding_answers').eq('user_id',a.user.id).maybeSingle();
       if (startingError) throw new Error('Could not load your study preferences. Please retry.');
@@ -423,6 +523,14 @@ export async function claim(a: Access, thread: WorkspaceThread, requestId: strin
   if (!data) throw new HttpError('Could not start this action. Please retry.', 503);
   Object.assign(thread, (await snapshot(a)).thread);
   return data;
+}
+
+export async function renewWorkspaceLease(a:Access,thread:WorkspaceThread,requestId:string) {
+  const now=new Date().toISOString();
+  const lease_until=new Date(Date.now()+150000).toISOString();
+  const {data,error}=await a.admin.from('curve_workspace_threads').update({lease_until}).eq('id',thread.id).eq('user_id',a.user.id).eq('lease_id',requestId).gt('lease_until',now).select('id');
+  if(error || !data?.length) throw new HttpError('This preparation was interrupted. Please retry from your saved tasks.',503);
+  thread.lease_until=lease_until;
 }
 
 export async function finish(a: Access, thread: WorkspaceThread, requestId: string, result: unknown, error?: string) {

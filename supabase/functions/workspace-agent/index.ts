@@ -6,7 +6,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { getCors } from '../_shared/cors.ts';
 import { callMetaJSON, streamMeta } from "../_shared/meta.ts";
 import { uuid, boundedText, type WorkspaceEvent, type WorkspaceTool } from '../_shared/workspace-contracts.ts';
-import { authorize, threadFor, snapshot, claim, finish, message, checkpointFor, contextFor, execute, saveState, toolGuide, publicError } from '../_shared/workspace.ts';
+import { authorize, threadFor, snapshot, claim, renewWorkspaceLease, finish, message, checkpointFor, contextFor, execute, saveState, toolGuide, publicError } from '../_shared/workspace.ts';
 
 /** Forward actual model deltas; do not animate a buffered answer as pretend streaming. */
 async function streamReply(context: unknown, request: string, emit: (e: WorkspaceEvent) => void) {
@@ -43,7 +43,9 @@ serve(async req => {
       let closed=false;
       const write=(e:unknown)=>{if(!closed)try{controller.enqueue(new TextEncoder().encode(useAgUI ? `data: ${JSON.stringify(e)}\n\n` : JSON.stringify(e)+'\n'));}catch{closed=true;}};
       const emit = useAgUI ? agUIStream(thread.id,requestId,write) : (e:WorkspaceEvent) => write(e);
-      void (async()=>{
+      let renewing=false;
+      const heartbeat=setInterval(()=>{if(renewing)return;renewing=true;void renewWorkspaceLease(a,thread,requestId).catch(()=>{/* State writes reject expired ownership. */}).finally(()=>{renewing=false;});},45000);
+      const pending = (async()=>{
         try{
           let result:unknown=null;
           if(body.operation==='activate'){
@@ -52,9 +54,7 @@ serve(async req => {
             if(checkpoint && (!active || !((active.kind==='session' && active.sessionId===checkpoint.id) || (active.kind==='assessment' && active.sessionIds.includes(checkpoint.id))))) {
               if (body.artifactId === null || body.clearCheckpoint) {
                 await saveState(a, thread, { ...thread.state, checkpointId: null, activeId: active?.id || null });
-                return;
-              }
-              throw new Error('Finish your independent check before switching activities.');
+              } else throw new Error('Finish your independent check before switching activities.');
             }
             await saveState(a,thread,{...thread.state,activeId:active?.id || null});
           }else if(body.operation==='transcript'){
@@ -137,7 +137,7 @@ serve(async req => {
               if(blockedExamIntake) decision.reply=source === 'workspace' ? 'Review the saved in-app practice or diagnostic results and continue their linked revision plan. Do not ask for external exam marks.' : RESULT_SOURCE_QUESTION;
               const outcomes=[]; let completionReply: string | null = null;
               for(const [i,tool] of (Array.isArray(decision.tools)?decision.tools.slice(0,2):[]).entries()){
-                if(!tool || ['set_daily_research','review_artifact','close_artifact'].includes(tool.name) || typeof tool.args!=='object')throw new Error('Could not understand that action. Please try again.');
+                if(!tool || ['set_daily_research','set_study_routine','update_learning_memory','hide_suggestion','resolve_task','retry_research','review_artifact','close_artifact'].includes(tool.name) || typeof tool.args!=='object')throw new Error('Could not understand that action. Please try again.');
                 if (tool.name === 'open_assessment' || tool.name === 'open_exam_results') tool.args.localDate=body.localDate;
                 const assessment=thread.state.artifacts.find(a => a.id === tool.args.artifactId);
                 if ((tool.name === 'begin_assessment' || tool.name === 'configure_assessment') && assessment?.kind === 'assessment' && assessment.mode === 'exam' && !assessment.examDate && !tool.args.examDate) tool.args.examDate=nextExamDate(body.localDate);
@@ -155,8 +155,9 @@ serve(async req => {
           await finish(a,thread,requestId,result);
           emit({type:'done',snapshot:await snapshot(a),result});
         }catch(e){const error=publicError(e);try{await finish(a,thread,requestId,null,error);}catch{/* preserve original error */}emit({type:'error',error});}
-        finally{if(!closed){closed=true;controller.close();}}
+        finally{clearInterval(heartbeat);if(!closed){closed=true;controller.close();}}
       })();
+      if(typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(pending);
     }});
     return new Response(stream,{headers:{...cors.headers,'Content-Type':useAgUI ? 'text/event-stream' : 'application/x-ndjson','Cache-Control':'no-cache'}});
   }catch(e){const status=(e as {status?:number})?.status||400; return new Response(JSON.stringify({error:publicError(e)}),{status,headers});}
