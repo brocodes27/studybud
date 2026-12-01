@@ -105,6 +105,7 @@ import {
 import { findNextUpLesson, secondaryTargetNeedingPlacement } from "../../../supabase/functions/_shared/learner-onboarding";
 import "./lessons.css";
 import "./workspace-design.css";
+import "./motion-studio.css";
 const engineLabels: Record<Engine, string> = {
   custom: "Custom learning",
   algorithms: "Computer science",

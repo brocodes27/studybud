@@ -82,7 +82,7 @@
   --node-tone: #82b6e8;
 }
 .custom-scene-node.tone-purple {
-  --node-tone: #b69adf;
+  --node-tone: var(--scene-purple);
 }
 .custom-scene-node.tone-amber {
   --node-tone: #e3c17e;
@@ -265,7 +265,7 @@
   --node-tone: #82b6e8;
 }
 .custom-breakdown-card.tone-purple {
-  --node-tone: #b69adf;
+  --node-tone: var(--scene-purple);
 }
 .custom-breakdown-card.tone-amber {
   --node-tone: #e3c17e;

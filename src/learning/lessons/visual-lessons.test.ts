@@ -12,7 +12,15 @@ import { attachMotionReferences, generatedLesson, nativeLessonOutlines, visualDi
 import { parseCustomScene } from "../../../supabase/functions/_shared/custom-scene.ts";
 import { GuitarStudio } from "./GuitarStudio.tsx";
 import { WorkbenchStudio } from "./WorkbenchStudio.tsx";
-import { motionPosition } from "./motionVideo.ts";
+import {
+  analyzeMotionScene,
+  drawMotion,
+  MOTION_PALETTE,
+  MOTION_WIDTH,
+  motionKeyframes,
+  motionPosition,
+} from "./motionVideo.ts";
+import { MotionStudio } from "./MotionStudio.tsx";
 import {
   conciseCardSubtitle,
   layoutCustomScene,
@@ -2025,4 +2033,129 @@ test("InteractiveLabScenes and upgraded LessonScene/LessonWorkspace render clean
   assert.ok(sceneSrc.includes("main.py"));
   assert.ok(workspaceSrc.includes("earlier-steps-toggle"));
   assert.ok(workspaceSrc.includes("stage-followup-dock"));
+});
+
+test("motionVideo renders dark schematic geometry without purple/whiteout and centers/clamps labels cleanly", () => {
+  const forbiddenPurpleRe = /#(?:c5adff|b69adf|7c6cbe|9c83cd|8b6abc|9d83c8|b48ce2|a855f7)/i;
+  for (const tone of Object.values(MOTION_PALETTE)) {
+    assert.ok(!forbiddenPurpleRe.test(tone.stroke));
+    assert.ok(!forbiddenPurpleRe.test(tone.ink));
+  }
+
+  const productionMotionFixture = {
+    kind: "motion" as const,
+    layers: [
+      { shape: "rect" as const, x: 0, y: 0, width: 960, height: 540, tone: "neutral" as const, opacity: 1, frames: [] },
+      { shape: "circle" as const, x: 220, y: 270, radius: 60, tone: "mint" as const, opacity: 1, frames: [] },
+      { shape: "text" as const, x: 195, y: 285, size: 32, label: "NPC", tone: "neutral" as const, opacity: 1, frames: [] },
+      { shape: "path" as const, x: 280, y: 270, path: "M0,0 L420,-110 L420,110 Z", tone: "blue" as const, opacity: 0.35, frames: [] },
+      { shape: "rect" as const, x: 620, y: 360, width: 90, height: 120, tone: "amber" as const, opacity: 1, frames: [] },
+      { shape: "text" as const, x: 630, y: 425, size: 28, label: "YOU", tone: "neutral" as const, opacity: 1, frames: [] },
+      { shape: "rect" as const, x: 80, y: 400, width: 340, height: 110, tone: "purple" as const, opacity: 1, frames: [] },
+      { shape: "text" as const, x: 100, y: 435, size: 26, label: "STATE: dist 12  speed 3", tone: "neutral" as const, opacity: 1, frames: [] },
+      {
+        shape: "text" as const,
+        x: 100,
+        y: 475,
+        size: 26,
+        label: "NEXT: move left?",
+        tone: "neutral" as const,
+        opacity: 0,
+        frames: [{ at: 0.4, x: 100, y: 475, opacity: 0 }, { at: 0.7, x: 100, y: 475, opacity: 1 }],
+      },
+      { shape: "path" as const, x: 710, y: 210, path: "M0,0 L-120,140", tone: "rose" as const, opacity: 1, frames: [] },
+      { shape: "text" as const, x: 560, y: 250, size: 32, label: "wedge moves right, block moves with it", tone: "neutral" as const, opacity: 1, frames: [] },
+    ],
+  };
+
+  const analysis = analyzeMotionScene(productionMotionFixture);
+  assert.equal(analysis.rectRoles.get(0), "backdrop");
+  assert.equal(analysis.rectRoles.get(6), "panel");
+  assert.equal(analysis.textPlacements.get(2)?.mode, "container-center");
+  assert.equal(analysis.textPlacements.get(5)?.mode, "container-center");
+  assert.equal(analysis.textPlacements.get(7)?.mode, "container-row");
+  assert.equal(analysis.textPlacements.get(8)?.mode, "container-row");
+  assert.equal(analysis.textPlacements.get(10)?.mode, "standalone");
+
+  const stops = motionKeyframes(productionMotionFixture);
+  assert.deepEqual(stops, [0, 0.4, 0.7, 1]);
+
+  const drawCalls: { fillStyles: string[]; texts: { label: string; x: number; y: number }[]; strokes: number; fills: number } = {
+    fillStyles: [],
+    texts: [],
+    strokes: 0,
+    fills: 0,
+  };
+  let currentFill = "";
+  const mockCtx = {
+    save() {},
+    restore() {},
+    translate() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arcTo() {},
+    arc() {},
+    setLineDash() {},
+    fillRect() { drawCalls.fills++; drawCalls.fillStyles.push(currentFill); },
+    fill() { drawCalls.fills++; drawCalls.fillStyles.push(currentFill); },
+    stroke() { drawCalls.strokes++; },
+    clip() {},
+    createRadialGradient() { return { addColorStop() {} }; },
+    measureText(str: string) { return { width: str.length * 10 }; },
+    fillText(label: string, x: number, y: number) {
+      drawCalls.texts.push({ label, x, y });
+    },
+    set fillStyle(v: string) { currentFill = String(v); },
+    get fillStyle() { return currentFill; },
+    strokeStyle: "",
+    lineWidth: 1,
+    lineJoin: "round",
+    lineCap: "round",
+    globalAlpha: 1,
+    font: "",
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    shadowColor: "",
+    shadowBlur: 0,
+    shadowOffsetY: 0,
+  } as unknown as CanvasRenderingContext2D;
+
+  const PrevPath2D = globalThis.Path2D;
+  globalThis.Path2D = class MockPath2D {} as unknown as typeof Path2D;
+  try {
+    drawMotion(mockCtx, productionMotionFixture, 0.55);
+  } finally {
+    globalThis.Path2D = PrevPath2D;
+  }
+
+  assert.ok(!drawCalls.fillStyles.some((c) => /#ecf3f2|#c5adff/i.test(c)));
+  const npcText = drawCalls.texts.find((t) => t.label === "NPC");
+  assert.equal(npcText?.x, 220);
+  assert.equal(npcText?.y, 270);
+  const edgeText = drawCalls.texts.find((t) => t.label.startsWith("wedge moves right"));
+  assert.ok(edgeText && edgeText.x + edgeText.label.length * 10 <= MOTION_WIDTH - 24);
+  assert.ok(drawCalls.strokes > 4 && drawCalls.fills > 4);
+
+  const motionMarkup = renderToStaticMarkup(
+    React.createElement(MotionStudio, {
+      studio: productionMotionFixture,
+      title: "Sense, turn into numbers, predict",
+      caption: "Sensor cone hits the player.",
+      progress: 0.55,
+    }),
+  );
+  assert.ok(motionMarkup.includes("ls-motion-frame"));
+  assert.ok(motionMarkup.includes("Play phase"));
+  assert.ok(motionMarkup.includes("Animation progress"));
+  assert.ok(motionMarkup.includes("NPC"));
+
+  const customCss = readFileSync(new URL("./custom-scenes.css", import.meta.url), "utf8");
+  const motionCss = readFileSync(new URL("./motion-studio.css", import.meta.url), "utf8");
+  const lessonsCss = readFileSync(new URL("./lessons.css", import.meta.url), "utf8");
+  const motionTs = readFileSync(new URL("./motionVideo.ts", import.meta.url), "utf8");
+  for (const src of [customCss, motionCss, lessonsCss, motionTs, motionMarkup]) {
+    assert.ok(!forbiddenPurpleRe.test(src), "Unexpected purple hex in motion or custom styles");
+  }
 });

@@ -12,7 +12,7 @@
   --bar: #555c60;
   --comparison: #f5d47c;
   --sorted: #4d9e88;
-  --scene-purple: #5ab2f6;
+  --scene-purple: #42d3d8;
   --scene-blue: #6799c6;
   display: flex;
   min-height: 100dvh;
@@ -39,7 +39,7 @@
   --bar: #b4c0ba;
   --comparison: #d6a441;
   --sorted: #559c83;
-  --scene-purple: #3567a8;
+  --scene-purple: #1f7f85;
   --scene-blue: #5c88b2;
   color-scheme: light;
 }

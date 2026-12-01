@@ -593,7 +593,7 @@ serve(async (req) => {
                 }),
               },
             ],
-            { apiKey: runtime.voice.metaKey, maxOutputTokens: 700, reasoningEffort: "low", signal: AbortSignal.timeout(20000) },
+            { apiKey: runtime.voice.metaKey, maxOutputTokens: 2400, reasoningEffort: "low", retryInvalidJSON: true, signal: AbortSignal.timeout(20000) },
           );
           const direction = visualDirection(rawDirection, job.prompt);
           if (!direction.mode || !direction.beats.length) {
@@ -648,7 +648,7 @@ serve(async (req) => {
           ],
           {
             apiKey: runtime.voice.metaKey,
-            maxOutputTokens: 12000,
+            maxOutputTokens: 16384,
             reasoningEffort: "low",
             retryInvalidJSON: true,
             signal: AbortSignal.timeout(55000),
