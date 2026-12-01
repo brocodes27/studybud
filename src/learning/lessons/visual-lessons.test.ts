@@ -28,6 +28,23 @@ import {
   deriveLessonFollowUpChips,
 } from "./lessonAgUI.ts";
 import {
+  AnimatedCheckSvg,
+  AutoAdaptWaveSvg,
+  CalibrationArcSvg,
+  EmptyCompassSvg,
+  MiniMasteryCurveSvg,
+  OnboardingSceneSvg,
+  PathTrajectorySvg,
+  QuizCircuitSvg,
+  StepRailSvg,
+  SubjectGlyphSvg,
+} from "../onboarding/OnboardingIllustrations.tsx";
+import {
+  buildFallbackLearningPath,
+  CURATED_SKILL_DOMAINS,
+  parseOnboardingProfile,
+} from "../../../supabase/functions/_shared/learner-onboarding.ts";
+import {
   createLesson,
   parseLesson,
   parseConfig,
@@ -1754,5 +1771,163 @@ test("visual-lesson-worker injects learnerAdaptation when Auto-Adapt is active a
     } else {
       assert.equal(capturedPayloads[0].learnerAdaptation, undefined);
     }
+  }
+});
+
+test("OnboardingIllustrations render bespoke reactive SVG animations across all stages without purple accents", () => {
+  const forbiddenPurpleRe = /#(?:b48ce2|8b6caf|af94d1|9d83c8|e2defa|a855f7|9333ea|7c3aed|6366f1|8b5cf6)/i;
+
+  for (let step = 0; step <= 4; step += 1) {
+    const html = renderToStaticMarkup(
+      React.createElement(OnboardingSceneSvg, {
+        step,
+        primarySubject: step === 0 ? "physics" : "mathematics",
+        interests: ["Video Games", "Music & Audio"],
+        proficiency: "intermediate",
+        existingKnowledgeCount: 4,
+        preferredModalities: ["simulation", "code-lab"],
+        explanationOrder: "intuition",
+        feedbackTone: "direct",
+        dailyMinutes: 30,
+        objectiveType: "build",
+        targetTimeline: "1-month",
+        quizActive: step === 4,
+      }),
+    );
+    assert.ok(html.includes("<svg"));
+    assert.ok(html.includes("stroke-width="));
+    assert.ok(html.includes('pathLength="1"'));
+    assert.ok(!forbiddenPurpleRe.test(html), `Unexpected purple hex found in stage ${step} SVG`);
+  }
+
+  // Domain reactivity check on Stage 0
+  const csScene = renderToStaticMarkup(
+    React.createElement(OnboardingSceneSvg, {
+      step: 0,
+      primarySubject: "computer-science",
+      interests: [],
+      proficiency: "fresh",
+      existingKnowledgeCount: 0,
+      preferredModalities: ["simulation"],
+      explanationOrder: "intuition",
+      feedbackTone: "encouraging",
+      dailyMinutes: 20,
+      objectiveType: "build",
+      targetTimeline: "1-month",
+    }),
+  );
+  const musicScene = renderToStaticMarkup(
+    React.createElement(OnboardingSceneSvg, {
+      step: 0,
+      primarySubject: "music",
+      interests: [],
+      proficiency: "fresh",
+      existingKnowledgeCount: 0,
+      preferredModalities: ["simulation"],
+      explanationOrder: "intuition",
+      feedbackTone: "encouraging",
+      dailyMinutes: 20,
+      objectiveType: "build",
+      targetTimeline: "1-month",
+    }),
+  );
+  assert.ok(csScene.includes("State transition graph"));
+  assert.ok(musicScene.includes("Harmonic overtone series"));
+  assert.notEqual(csScene, musicScene);
+
+  // Domain glyphs, checkmarks, and step rail
+  for (const domain of CURATED_SKILL_DOMAINS) {
+    const glyph = renderToStaticMarkup(
+      React.createElement(SubjectGlyphSvg, { subjectId: domain.id }),
+    );
+    assert.ok(glyph.includes("<svg"));
+    assert.ok(glyph.includes('pathLength="1"'));
+  }
+
+  const checkHtml = renderToStaticMarkup(React.createElement(AnimatedCheckSvg));
+  assert.ok(checkHtml.includes('pathLength="1"'));
+  assert.ok(checkHtml.includes("curve-check-path"));
+
+  const railHtml = renderToStaticMarkup(React.createElement(StepRailSvg, { currentStep: 3 }));
+  assert.ok(railHtml.includes('pathLength="1"'));
+  assert.ok(railHtml.includes("Step 4 of 6"));
+
+  // Placement quiz & calibration arc SVGs
+  const circuitHtml = renderToStaticMarkup(
+    React.createElement(QuizCircuitSvg, {
+      currentIndex: 2,
+      totalQuestions: 5,
+      answeredStates: ["answered", "uncertain", "pending", "pending", "pending"],
+      activeConfidence: 4,
+    }),
+  );
+  assert.ok(circuitHtml.includes('pathLength="1"'));
+  assert.ok(circuitHtml.includes("curve-svg-pulse"));
+
+  const arcHtml = renderToStaticMarkup(
+    React.createElement(CalibrationArcSvg, {
+      masteryScore: 76,
+      recommendedTier: 4,
+    }),
+  );
+  assert.ok(arcHtml.includes("L4"));
+  assert.ok(arcHtml.includes('pathLength="1"'));
+
+  // Personalized path trajectory, empty compass, and Auto-Adapt wave SVGs
+  const profile = parseOnboardingProfile({
+    skills: ["Physics"],
+    primarySubject: "Physics",
+    interests: ["Space & Optics"],
+    preferredModalities: ["simulation", "visual-diagram"],
+    explanationOrder: "intuition",
+    feedbackTone: "direct",
+    dailyMinutes: 25,
+    proficiency: "foundations",
+    existingKnowledge: ["Vectors"],
+    existingNotes: "",
+    objectiveType: "build",
+    desiredOutcome: "Simulate orbital transfer trajectories",
+    targetTimeline: "1-month",
+    quizStatus: "passed",
+  })!;
+  const pathDoc = buildFallbackLearningPath(profile, "path-svg-test");
+  const trajectoryHtml = renderToStaticMarkup(
+    React.createElement(PathTrajectorySvg, {
+      path: pathDoc,
+      activeModuleIndex: 0,
+    }),
+  );
+  assert.ok(trajectoryHtml.includes("<svg"));
+  assert.ok(trajectoryHtml.includes('pathLength="1"'));
+  assert.ok(trajectoryHtml.includes("M1"));
+
+  const emptyHtml = renderToStaticMarkup(React.createElement(EmptyCompassSvg));
+  assert.ok(emptyHtml.includes('pathLength="1"'));
+  assert.ok(emptyHtml.includes("curve-svg-orbit-slow"));
+
+  const waveHtml = renderToStaticMarkup(
+    React.createElement(AutoAdaptWaveSvg, { enabled: true, tier: 4 }),
+  );
+  assert.ok(waveHtml.includes('pathLength="1"'));
+  assert.ok(waveHtml.includes("curve-svg-wave"));
+
+  const masteryHtml = renderToStaticMarkup(
+    React.createElement(MiniMasteryCurveSvg, {
+      currentTier: 3,
+      history: [],
+    }),
+  );
+  assert.ok(masteryHtml.includes("L3"));
+  assert.ok(masteryHtml.includes('pathLength="1"'));
+
+  // Ensure CSS stylesheets & onboarding files also adhere to the Purple Ban and zero vibe-code leftovers
+  const cssSources = [
+    readFileSync(new URL("../onboarding/intelligent-onboarding.css", import.meta.url), "utf8"),
+    readFileSync(new URL("../onboarding/learning-paths.css", import.meta.url), "utf8"),
+    readFileSync(new URL("../onboarding/onboarding-shared.css", import.meta.url), "utf8"),
+  ];
+  for (const css of cssSources) {
+    assert.ok(!forbiddenPurpleRe.test(css), "Unexpected purple hex in onboarding stylesheets");
+    assert.ok(css.includes("prefers-reduced-motion"), "Expected prefers-reduced-motion media query");
   }
 });

@@ -1,21 +1,16 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  HelpCircle,
-  Loader2,
-  ShieldCheck,
-  Sparkles,
-  Target,
-} from "lucide-react";
 import { TIER_METADATA } from "../../../supabase/functions/_shared/auto-adapt";
 import type {
   PlacementQuiz,
   QuizAnswerInput,
   QuizEvaluationResult,
 } from "../../../supabase/functions/_shared/learner-onboarding";
+import {
+  AnimatedCheckSvg,
+  CalibrationArcSvg,
+  QuizCircuitSvg,
+} from "./OnboardingIllustrations";
+import "./onboarding-shared.css";
 
 interface PlacementQuizStudioProps {
   quiz: PlacementQuiz;
@@ -124,7 +119,7 @@ export function PlacementQuizStudio({
   const handleNext = () => {
     if (!current || busy) return;
     if (!currentAnswer) {
-      setError("Pick an option or mark “Not sure yet” so Curve maps your edge accurately.");
+      setError("Pick an option or mark “Not sure yet” so Curve maps your edge cleanly.");
       return;
     }
     if (index < questions.length - 1) {
@@ -136,48 +131,15 @@ export function PlacementQuizStudio({
 
   if (result) {
     const tierInfo = TIER_METADATA[result.calibratedTier];
-    const circumference = 2 * Math.PI * 36;
-    const strokeOffset = circumference * (1 - result.scorePct / 100);
-
     return (
-      <motion.div
-        className="quiz-calibration-result"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: "easeOut" }}
-      >
+      <div className="quiz-calibration-result curve-fade-enter">
         <div className="calibration-hero">
-          <div className="calibration-ring" aria-label={`Calibration score ${result.scorePct}%`}>
-            <svg viewBox="0 0 88 88" width="88" height="88" aria-hidden="true">
-              <circle
-                cx="44"
-                cy="44"
-                r="36"
-                fill="none"
-                stroke="var(--line)"
-                strokeWidth="6"
-              />
-              <motion.circle
-                cx="44"
-                cy="44"
-                r="36"
-                fill="none"
-                stroke="var(--mint)"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                initial={{ strokeDashoffset: circumference }}
-                animate={{ strokeDashoffset: strokeOffset }}
-                transition={{ duration: 0.9, ease: "easeOut" }}
-                transform="rotate(-90 44 44)"
-              />
-            </svg>
-            <span>{result.scorePct}%</span>
-          </div>
+          <CalibrationArcSvg
+            masteryScore={result.scorePct}
+            recommendedTier={result.calibratedTier}
+          />
           <div className="calibration-summary">
-            <span className="calibration-kicker">
-              <Sparkles size={14} /> CALIBRATED STARTING LEVEL
-            </span>
+            <span className="editorial-note">Calibrated starting level</span>
             <h3>{tierInfo.shortLabel}</h3>
             <p>
               {result.correctCount} of {result.questionCount} calibrated checks verified.{" "}
@@ -187,15 +149,14 @@ export function PlacementQuizStudio({
         </div>
 
         <div className="calibration-columns">
-          <div className="calibration-card">
-            <h4>
-              <ShieldCheck size={15} /> Verified strengths
-            </h4>
+          <div className="calibration-col">
+            <h4>Verified strengths</h4>
             {result.strengths.length ? (
               <div className="calibration-chips">
                 {result.strengths.map((s) => (
                   <span key={s} className="calib-chip is-strength">
-                    <Check size={12} /> {s}
+                    <AnimatedCheckSvg size={13} />
+                    <span>{s}</span>
                   </span>
                 ))}
               </div>
@@ -206,10 +167,8 @@ export function PlacementQuizStudio({
             )}
           </div>
 
-          <div className="calibration-card">
-            <h4>
-              <Target size={15} /> Targeted next gaps
-            </h4>
+          <div className="calibration-col">
+            <h4>Targeted next gaps</h4>
             {result.gaps.length ? (
               <div className="calibration-chips">
                 {result.gaps.map((g) => (
@@ -220,7 +179,7 @@ export function PlacementQuizStudio({
               </div>
             ) : (
               <p className="calib-empty">
-                Zero immediate gaps! Curve will skip elementary review and unlock deeper synthesis.
+                No immediate gaps found—Curve will skip elementary review and unlock deeper work.
               </p>
             )}
           </div>
@@ -234,13 +193,7 @@ export function PlacementQuizStudio({
             aria-expanded={showBreakdown}
           >
             <span>{showBreakdown ? "Hide question review" : "Inspect question explanations"}</span>
-            <ChevronDown
-              size={15}
-              style={{
-                transform: showBreakdown ? "rotate(180deg)" : "none",
-                transition: "transform 0.2s ease",
-              }}
-            />
+            <span aria-hidden="true">{showBreakdown ? "▴" : "▾"}</span>
           </button>
         </div>
 
@@ -272,25 +225,35 @@ export function PlacementQuizStudio({
             disabled={submitting}
             onClick={() => onComplete(result)}
           >
-            {submitting ? (
-              <>
-                <Loader2 size={16} className="spin" /> Tailoring your path…
-              </>
-            ) : (
-              <>
-                Apply calibration & open my path <ArrowRight size={16} />
-              </>
-            )}
+            {submitting ? "Tailoring your path…" : "Apply calibration & open path →"}
           </button>
         </div>
-      </motion.div>
+      </div>
     );
   }
 
   if (!current) return null;
 
+  const answeredStates: ("pending" | "answered" | "uncertain")[] = questions.map((q) => {
+    const a = answers[q.id];
+    if (!a) return "pending";
+    if (a.confidence === "skip" || a.confidence === "guess" || a.choice === null) {
+      return "uncertain";
+    }
+    return "answered";
+  });
+
   return (
     <div className="placement-quiz-studio">
+      <QuizCircuitSvg
+        currentIndex={index}
+        totalQuestions={questions.length}
+        answeredStates={answeredStates}
+        activeConfidence={
+          currentAnswer?.confidence === "guess" ? 2 : currentAnswer ? 4 : 3
+        }
+      />
+
       <div className="quiz-progress-header">
         <div className="quiz-concept-meta">
           <span className="quiz-step-pill">
@@ -298,7 +261,10 @@ export function PlacementQuizStudio({
           </span>
           <span className="quiz-concept-tag">{current.concept}</span>
         </div>
-        <div className="quiz-difficulty-meter" aria-label={`Difficulty level ${current.difficulty} of 5`}>
+        <div
+          className="quiz-difficulty-meter"
+          aria-label={`Difficulty level ${current.difficulty} of 5`}
+        >
           {[1, 2, 3, 4, 5].map((lvl) => (
             <span
               key={lvl}
@@ -309,74 +275,64 @@ export function PlacementQuizStudio({
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={current.id}
-          initial={{ opacity: 0, x: 18 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -18 }}
-          transition={{ duration: 0.22, ease: "easeOut" }}
-          className="quiz-question-card"
-        >
-          <h3 className="quiz-prompt">{current.prompt}</h3>
+      <div key={current.id} className="quiz-question-card curve-fade-enter">
+        <h3 className="quiz-prompt">{current.prompt}</h3>
 
-          <div className="quiz-options-grid" role="radiogroup" aria-label={current.prompt}>
-            {current.options.map((opt, optIdx) => {
-              const selected =
-                currentAnswer?.choice === optIdx && currentAnswer?.confidence !== "skip";
-              return (
-                <motion.button
-                  key={`${current.id}:${optIdx}`}
-                  type="button"
-                  whileTap={{ scale: 0.99 }}
-                  className={`quiz-option-btn ${selected ? "is-selected" : ""}`}
-                  onClick={() => selectChoice(optIdx)}
-                  role="radio"
-                  aria-checked={selected}
-                >
-                  <span className="quiz-option-letter">
-                    {String.fromCharCode(65 + optIdx)}
+        <div className="quiz-options-grid" role="radiogroup" aria-label={current.prompt}>
+          {current.options.map((opt, optIdx) => {
+            const selected =
+              currentAnswer?.choice === optIdx && currentAnswer?.confidence !== "skip";
+            return (
+              <button
+                key={`${current.id}:${optIdx}`}
+                type="button"
+                className={`quiz-option-btn ${selected ? "is-selected" : ""}`}
+                onClick={() => selectChoice(optIdx)}
+                role="radio"
+                aria-checked={selected}
+              >
+                <span className="quiz-option-letter">
+                  {String.fromCharCode(65 + optIdx)}
+                </span>
+                <span className="quiz-option-text">{opt}</span>
+                {selected && (
+                  <span className="quiz-option-check">
+                    <AnimatedCheckSvg size={14} />
                   </span>
-                  <span className="quiz-option-text">{opt}</span>
-                  {selected && (
-                    <span className="quiz-option-check">
-                      <Check size={14} />
-                    </span>
-                  )}
-                </motion.button>
-              );
-            })}
-          </div>
-
-          <div className="quiz-confidence-row">
-            <div className="confidence-toggle" role="group" aria-label="Answer confidence">
-              <button
-                type="button"
-                className={currentAnswer?.confidence !== "guess" ? "is-active" : ""}
-                onClick={() => toggleConfidence("sure")}
-              >
-                Solid answer
+                )}
               </button>
-              <button
-                type="button"
-                className={currentAnswer?.confidence === "guess" ? "is-active" : ""}
-                onClick={() => toggleConfidence("guess")}
-              >
-                Educated guess
-              </button>
-            </div>
+            );
+          })}
+        </div>
 
+        <div className="quiz-confidence-row">
+          <div className="confidence-toggle" role="group" aria-label="Answer confidence">
             <button
               type="button"
-              className="quiz-skip-question-btn"
-              onClick={skipCurrentQuestion}
-              disabled={busy}
+              className={currentAnswer?.confidence !== "guess" ? "is-active" : ""}
+              onClick={() => toggleConfidence("sure")}
             >
-              <HelpCircle size={14} /> Not sure yet — mark as learning target
+              Solid answer
+            </button>
+            <button
+              type="button"
+              className={currentAnswer?.confidence === "guess" ? "is-active" : ""}
+              onClick={() => toggleConfidence("guess")}
+            >
+              Educated guess
             </button>
           </div>
-        </motion.div>
-      </AnimatePresence>
+
+          <button
+            type="button"
+            className="quiz-skip-question-btn"
+            onClick={skipCurrentQuestion}
+            disabled={busy}
+          >
+            Not sure yet — mark as learning target
+          </button>
+        </div>
+      </div>
 
       {error && (
         <p className="onboarding-inline-error" role="alert">
@@ -393,7 +349,7 @@ export function PlacementQuizStudio({
               onClick={() => setIndex((i) => Math.max(0, i - 1))}
               disabled={busy}
             >
-              Previous
+              ← Previous
             </button>
           )}
           {onDeferLater && (
@@ -424,19 +380,11 @@ export function PlacementQuizStudio({
           disabled={busy || submitting}
           onClick={handleNext}
         >
-          {busy ? (
-            <>
-              <Loader2 size={16} className="spin" /> Calibrating…
-            </>
-          ) : index === questions.length - 1 ? (
-            <>
-              See my calibration <ArrowRight size={16} />
-            </>
-          ) : (
-            <>
-              Next check <ArrowRight size={16} />
-            </>
-          )}
+          {busy
+            ? "Calibrating…"
+            : index === questions.length - 1
+              ? "See my calibration →"
+              : "Next check →"}
         </button>
       </div>
     </div>

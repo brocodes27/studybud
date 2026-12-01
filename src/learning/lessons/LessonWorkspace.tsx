@@ -25,7 +25,6 @@ import {
   Play,
   Plus,
   Settings2,
-  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -81,6 +80,7 @@ import { MotionVideoDownload } from "./MotionStudio";
 import { isMotionLesson } from "./motionVideo";
 import { AutoAdaptControl } from "../onboarding/AutoAdaptControl";
 import { LearningPathsView } from "../onboarding/LearningPathsView";
+import { AutoAdaptWaveSvg } from "../onboarding/OnboardingIllustrations";
 import {
   loadLearnerState,
   markPathLessonProgress,
@@ -1391,18 +1391,19 @@ export default function LessonWorkspace() {
                 if (quizPending) {
                   return (
                     <div className="curve-path-callout is-quiz-pending">
-                      <div className="callout-copy">
-                        <span className="callout-kicker">
-                          <Sparkles size={12} /> CALIBRATION QUIZ PENDING
-                        </span>
-                        <strong>Finish your 2-minute placement check</strong>
-                        <span>
-                          Unlocks full {activePath?.subjectLabel || "learning"} modules and precision Auto-Adapt.
-                        </span>
+                      <div className="callout-lead">
+                        <AutoAdaptWaveSvg enabled={true} tier={activeSubjectTier} size={26} />
+                        <div className="callout-copy">
+                          <span className="callout-label">Calibration quiz pending</span>
+                          <strong>Finish your 2-minute placement check</strong>
+                          <span>
+                            Unlocks full {activePath?.subjectLabel || "learning"} modules and precision Auto-Adapt.
+                          </span>
+                        </div>
                       </div>
                       <div className="callout-actions">
                         <Link to="/onboarding?step=quiz" className="paths-primary-btn compact">
-                          Start quiz now <ArrowRight size={14} />
+                          Start quiz now →
                         </Link>
                         {activePath && (
                           <Link to="/paths" className="paths-secondary-btn">
@@ -1416,12 +1417,15 @@ export default function LessonWorkspace() {
                 if (activePath && nextUp) {
                   return (
                     <div className="curve-path-callout">
-                      <div className="callout-copy">
-                        <span className="callout-kicker">
-                          <Compass size={12} /> UP NEXT · {activePath.subjectLabel} · L{activeSubjectTier}
-                        </span>
-                        <strong>{nextUp.lesson.title}</strong>
-                        <span>{nextUp.module.title} · {nextUp.lesson.estimatedMinutes} min</span>
+                      <div className="callout-lead">
+                        <AutoAdaptWaveSvg enabled={true} tier={activeSubjectTier} size={26} />
+                        <div className="callout-copy">
+                          <span className="callout-label">
+                            Up next · {activePath.subjectLabel} · L{activeSubjectTier}
+                          </span>
+                          <strong>{nextUp.lesson.title}</strong>
+                          <span>{nextUp.module.title} · {nextUp.lesson.estimatedMinutes} min</span>
+                        </div>
                       </div>
                       <div className="callout-actions">
                         <button
@@ -1458,18 +1462,19 @@ export default function LessonWorkspace() {
                 if (user) {
                   return (
                     <div className="curve-path-callout">
-                      <div className="callout-copy">
-                        <span className="callout-kicker">
-                          <Sparkles size={12} /> PERSONALIZED PATHS & AUTO-ADAPT
-                        </span>
-                        <strong>Tailor Curve to your skills & goals</strong>
-                        <span>
-                          2-minute interactive setup + adaptive knowledge calibration.
-                        </span>
+                      <div className="callout-lead">
+                        <AutoAdaptWaveSvg enabled={true} tier={activeSubjectTier} size={26} />
+                        <div className="callout-copy">
+                          <span className="callout-label">Personalized paths & Auto-Adapt</span>
+                          <strong>Tailor Curve to your skills & goals</strong>
+                          <span>
+                            2-minute interactive setup + adaptive knowledge calibration.
+                          </span>
+                        </div>
                       </div>
                       <div className="callout-actions">
                         <Link to="/onboarding" className="paths-primary-btn compact">
-                          Personalize path <ArrowRight size={14} />
+                          Personalize path →
                         </Link>
                       </div>
                     </div>
