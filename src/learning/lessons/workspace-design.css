@@ -3,10 +3,10 @@
 
 :root {
   --curve-font: Inter, system-ui, sans-serif;
-  --curve-page: #141918;
-  --curve-panel: #1a211f;
-  --curve-rail: #111715;
-  --curve-edge: #35443f;
+  --curve-page: #15191a;
+  --curve-panel: #191e20;
+  --curve-rail: #101517;
+  --curve-edge: #2a3032;
   --curve-text: #edf3ef;
   --curve-muted: #a2b3ac;
   --curve-brand: #61e4be;
@@ -120,6 +120,7 @@ body:has(.chat-ui, .chat-auth) {
 }
 
 .chat-ui .hero-composer {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -129,6 +130,7 @@ body:has(.chat-ui, .chat-auth) {
   border-radius: var(--curve-radius);
   background: var(--surface);
   box-shadow: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .chat-ui .hero-composer::before,
@@ -138,8 +140,35 @@ body:has(.chat-ui, .chat-auth) {
 
 .chat-ui .hero-composer:focus-within,
 .chat-ui .followup-composer:focus-within {
-  border-color: var(--mint);
-  box-shadow: none;
+  border-color: transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(
+      115deg,
+      rgba(97, 228, 190, 0.72) 0%,
+      rgba(90, 178, 246, 0.6) 38%,
+      rgba(245, 212, 124, 0.58) 70%,
+      rgba(228, 141, 114, 0.65) 100%
+    )
+    border-box;
+  box-shadow:
+    -8px 0 24px rgba(97, 228, 190, 0.08),
+    8px 0 24px rgba(228, 141, 114, 0.07);
+}
+
+.chat-ui .followup-composer.is-generating {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(
+      115deg,
+      rgba(97, 228, 190, 0.8) 0%,
+      rgba(90, 178, 246, 0.68) 40%,
+      rgba(245, 212, 124, 0.72) 72%,
+      rgba(228, 141, 114, 0.75) 100%
+    )
+    border-box;
+  box-shadow: 0 0 22px rgba(97, 228, 190, 0.12);
 }
 
 .chat-ui .hero-composer textarea {
@@ -220,12 +249,13 @@ body:has(.chat-ui, .chat-auth) {
 }
 
 .chat-ui .lesson-message.user p {
-  border: 1px solid var(--line);
-  border-radius: var(--curve-radius);
-  padding: 12px 16px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: .875rem;
+  border: 0;
+  border-left: 2px solid var(--mint);
+  border-radius: 0;
+  padding: 2px 0 2px 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 
 .chat-ui .tutor-transcript > p,
@@ -235,11 +265,17 @@ body:has(.chat-ui, .chat-auth) {
 
 .chat-ui .followup-composer {
   border-color: var(--line);
-  border-radius: var(--curve-radius);
+  border-radius: 999px;
 }
 
 .chat-ui .lesson-stage.is-generating {
-  background-image: none;
+  background-color: var(--canvas);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--muted) 20%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
 }
 
 .chat-ui :is(.tree-title h1, .billing-intro h1) {

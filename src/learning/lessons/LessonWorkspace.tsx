@@ -75,7 +75,11 @@ import {
   generationTopic,
   type GenerationTopic,
 } from "./GenerationAnimation";
-import { createLessonAgUIInput, deriveLessonFollowUpChips } from "./lessonAgUI";
+import {
+  createLessonAgUIInput,
+  deriveLessonFollowUpChips,
+  splitNarrationProgress,
+} from "./lessonAgUI";
 import { MotionVideoDownload } from "./MotionStudio";
 import { isMotionLesson } from "./motionVideo";
 import { AutoAdaptControl } from "../onboarding/AutoAdaptControl";
@@ -143,6 +147,24 @@ const generatingStageTitles: Record<GenerationTopic, string> = {
   images: "Visual exploration",
   custom: "Interactive lesson",
   general: "Interactive lesson",
+};
+
+const STAGE_INSTRUCTIONS: Record<Engine, string> = {
+  geometry:
+    "Drag corner A or B on the grid: the two smaller squares always add up to the biggest.",
+  projectile:
+    "Press Launch or tune angle and speed, then compare your trajectory trials.",
+  breadboard:
+    "Hover any hole to inspect joined strips, then toggle parts to close the 5 V loop.",
+  algorithms:
+    "Step through the sort and watch comparisons add up—open main.py to trace each line.",
+  music:
+    "Listen as the studio plays—tap keys, switch tabs, or audition harmonic changes.",
+  language:
+    "Tap any word to hear pronunciation, or switch to Practice pairs when ready.",
+  images:
+    "Scrub the timeline or click numbered badges to examine each annotated detail.",
+  custom: "Explore each interactive cue as the lesson unfolds.",
 };
 
 export default function LessonWorkspace() {
@@ -223,6 +245,10 @@ export default function LessonWorkspace() {
   const pendingStarts = useRef(new Map<string, string | undefined>());
   const [showCaptions, setShowCaptions] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  const [showAllEarlier, setShowAllEarlier] = useState(false);
+  useEffect(() => {
+    setShowAllEarlier(false);
+  }, [lesson?.id]);
   const viewingTree = useRef(curriculum);
   viewingTree.current = curriculum || billing || pathsView;
   const answersRef = useRef(answers);
@@ -573,6 +599,7 @@ export default function LessonWorkspace() {
     setExploring(false);
     setCanvasOpen(true);
     setFocusMode(false);
+    setShowAllEarlier(false);
   }, [save, seek]);
   const newChat = () => {
     resetConversation();
@@ -949,6 +976,123 @@ export default function LessonWorkspace() {
       onChange={setAttachment}
       disabled={busy || !!activeJob}
     />
+  );
+  const stageCanvasVisible = Boolean((lesson || isGenerating) && canvasOpen);
+  const followUpDock = (
+    <>
+      {lesson &&
+        !lesson.pdf &&
+        at &&
+        !activeJob &&
+        (() => {
+          const chips = deriveLessonFollowUpChips(
+            lesson,
+            time,
+            undefined,
+            learnerState.autoAdapt.enabled ? activeSubjectTier : undefined,
+          );
+          return (
+            <div
+              className="agui-followup-bar"
+              aria-label="Follow-up suggestions"
+            >
+              {chips.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  className="agui-chip"
+                  onClick={() => {
+                    setPrompt(chip.prompt);
+                    requestAnimationFrame(() =>
+                      document
+                        .querySelector<HTMLTextAreaElement>("#followup")
+                        ?.focus(),
+                    );
+                  }}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
+      <form
+        className={`followup-composer ${activeJob || busy ? "is-generating" : ""} ${prompt ? "has-prompt" : ""}`}
+        onSubmit={generate}
+      >
+        {attachmentControls}
+        {attachButton}
+        <label htmlFor="followup" className="sr-only">
+          Follow-up question
+        </label>
+        <textarea
+          id="followup"
+          wrap="soft"
+          value={prompt}
+          onKeyDown={composerKeyDown}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder={
+            attachment || lesson?.pdf
+              ? "Focus on a topic in the PDF…"
+              : "Ask a follow-up…"
+          }
+          maxLength={2000}
+          rows={1}
+        />
+        {activeJob ? (
+          <button
+            type="button"
+            className="send-button"
+            aria-label="Stop generating"
+            onClick={() =>
+              void lessonRequest("cancel", { jobId: activeJob.id })
+                .then(() => {
+                  setNotice(
+                    "Generation stopped. Send another message to continue.",
+                  );
+                  return refresh();
+                })
+                .catch((e) => setError(e.message))
+            }
+          >
+            <Square size={14} fill="currentColor" />
+          </button>
+        ) : (
+          <button
+            className="send-button"
+            disabled={
+              busy || readingPdf || (!prompt.trim() && !attachment)
+            }
+            aria-label="Send follow-up"
+          >
+            {busy ? (
+              <Loader2 size={17} className="spin" />
+            ) : (
+              <ArrowUp size={17} />
+            )}
+          </button>
+        )}
+        <span className="followup-mode">
+          <i />
+          Visual tutor
+          <PencilLine size={14} aria-hidden="true" />
+        </span>
+      </form>
+      {exploring && (
+        <button
+          className="lesson-new"
+          disabled={busy || !!activeJob}
+          onClick={() =>
+            void generate(
+              undefined,
+              "Explain this version using my updated controls",
+            )
+          }
+        >
+          Explain this version <ArrowRight size={16} />
+        </button>
+      )}
+    </>
   );
   return (
     <div
@@ -1527,13 +1671,13 @@ export default function LessonWorkspace() {
                   </p>
                 </article>
               )}
-              {lesson && at && !isGenerating && (
+              {lesson && at && (
                 <div className="tutor-transcript">
                   <div className="assistant-name">
                     <CurveBrandMark className="lesson-brand-mark" size={20} />Curve
                   </div>
                   <button
-                    className="lesson-artifact"
+                    className={`lesson-artifact ${canvasOpen ? "is-compact" : ""}`}
                     onClick={() => {
                       setFocusMode(false);
                       setCanvasOpen((v) => !v);
@@ -1548,14 +1692,65 @@ export default function LessonWorkspace() {
                     </span>
                     <ArrowRight size={17} />
                   </button>
-                  {lesson.beats.slice(0, at.index + 1).map((b, i) => (
-                    <p
-                      className={i === at.index ? "current" : "earlier"}
-                      key={b.id}
-                    >
-                      {b.narration}
-                    </p>
-                  ))}
+                  {(() => {
+                    const beatStarts: number[] = [];
+                    let acc = 0;
+                    for (const item of lesson.beats) {
+                      beatStarts.push(acc);
+                      acc += item.durationMs;
+                    }
+                    const earlierHidden = Math.max(0, at.index - 1);
+                    const startVisible = showAllEarlier ? 0 : earlierHidden;
+                    return (
+                      <>
+                        {earlierHidden > 0 && (
+                          <button
+                            type="button"
+                            className="earlier-steps-toggle"
+                            aria-expanded={showAllEarlier}
+                            onClick={() => setShowAllEarlier((v) => !v)}
+                          >
+                            {showAllEarlier
+                              ? "▾ Hide earlier steps"
+                              : `▴ Earlier in this lesson · ${earlierHidden} ${earlierHidden === 1 ? "step" : "steps"}`}
+                          </button>
+                        )}
+                        {lesson.beats.slice(startVisible, at.index + 1).map((b, relIdx) => {
+                          const i = startVisible + relIdx;
+                          const isCurrent = i === at.index;
+                          if (!isCurrent) {
+                            return (
+                              <button
+                                type="button"
+                                className="earlier-step"
+                                key={b.id}
+                                title="Jump to this step"
+                                onClick={() => jump(beatStarts[i] ?? 0)}
+                              >
+                                {b.narration}
+                              </button>
+                            );
+                          }
+                          const { spoken, upcoming } = splitNarrationProgress(
+                            b.narration,
+                            at.progress,
+                            true,
+                          );
+                          return (
+                            <p className="current" key={b.id}>
+                              <span className="narration-spoken">{spoken}</span>
+                              {upcoming && (
+                                <>
+                                  {" "}
+                                  <span className="narration-upcoming">{upcoming}</span>
+                                </>
+                              )}
+                            </p>
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
                   <button className="speaking-pill" onClick={togglePlay}>
                     <AudioLines size={15} />
                     {playing
@@ -1565,9 +1760,15 @@ export default function LessonWorkspace() {
                       : "Ready to explain"}
                     <strong>{playing ? "Pause" : "Play"}</strong>
                   </button>
+                  {isGenerating && (
+                    <span className="generating-inline-pill" role="status">
+                      <span className="generating-inline-dot" aria-hidden="true" />
+                      Planning how to show it…
+                    </span>
+                  )}
                 </div>
               )}
-              {isGenerating && !canvasOpen && (
+              {isGenerating && !canvasOpen && !lesson && (
                 <div className="chat-thinking">
                   <GenerationAnimation
                     topic={activeTopic}
@@ -1610,126 +1811,15 @@ export default function LessonWorkspace() {
                   </select>
                 </label>
               )}
-              {lesson &&
-                !lesson.pdf &&
-                at &&
-                !activeJob &&
-                (() => {
-                  const chips = deriveLessonFollowUpChips(
-                    lesson,
-                    time,
-                    undefined,
-                    learnerState.autoAdapt.enabled ? activeSubjectTier : undefined,
-                  );
-                  return (
-                    <div
-                      className="agui-followup-bar"
-                      aria-label="Follow-up suggestions"
-                    >
-                      {chips.map((chip) => (
-                        <button
-                          key={chip.id}
-                          type="button"
-                          className="agui-chip"
-                          onClick={() => {
-                            setPrompt(chip.prompt);
-                            requestAnimationFrame(() =>
-                              document
-                                .querySelector<HTMLTextAreaElement>("#followup")
-                                ?.focus(),
-                            );
-                          }}
-                        >
-                          {chip.label}
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })()}
               <div ref={conversationEnd} />
-              <form
-                className={`followup-composer ${activeJob || busy ? "is-generating" : ""} ${prompt ? "has-prompt" : ""}`}
-                onSubmit={generate}
-              >
-                {attachmentControls}
-                {attachButton}
-                <label htmlFor="followup" className="sr-only">
-                  Follow-up question
-                </label>
-                <textarea
-                  id="followup"
-                  wrap="soft"
-                  value={prompt}
-                  onKeyDown={composerKeyDown}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  placeholder={
-                    attachment || lesson?.pdf
-                      ? "Focus on a topic in the PDF…"
-                      : "Ask a follow-up…"
-                  }
-                  maxLength={2000}
-                  rows={1}
-                />
-                {activeJob ? (
-                  <button
-                    type="button"
-                    className="send-button"
-                    aria-label="Stop generating"
-                    onClick={() =>
-                      void lessonRequest("cancel", { jobId: activeJob.id })
-                        .then(() => {
-                          setNotice(
-                            "Generation stopped. Send another message to continue.",
-                          );
-                          return refresh();
-                        })
-                        .catch((e) => setError(e.message))
-                    }
-                  >
-                    <Square size={14} fill="currentColor" />
-                  </button>
-                ) : (
-                  <button
-                    className="send-button"
-                    disabled={
-                      busy || readingPdf || (!prompt.trim() && !attachment)
-                    }
-                    aria-label="Send follow-up"
-                  >
-                    {busy ? (
-                      <Loader2 size={17} className="spin" />
-                    ) : (
-                      <ArrowUp size={17} />
-                    )}
-                  </button>
-                )}
-                <span className="followup-mode">
-                  <i />
-                  Visual tutor
-                  <PencilLine size={14} aria-hidden="true" />
-                </span>
-              </form>
-              {exploring && (
-                <button
-                  className="lesson-new"
-                  disabled={busy || !!activeJob}
-                  onClick={() =>
-                    void generate(
-                      undefined,
-                      "Explain this version using my updated controls",
-                    )
-                  }
-                >
-                  Explain this version <ArrowRight size={16} />
-                </button>
-              )}
+              {!stageCanvasVisible && followUpDock}
             </div>
-            {(lesson || isGenerating) && canvasOpen && (
+            {stageCanvasVisible && (
               <section
-                className={`lesson-stage ${isGenerating ? "is-generating" : ""}`}
+                className={`lesson-stage ${isGenerating && !lesson ? "is-generating" : ""}`}
                 aria-label="Interactive lesson canvas"
               >
-                {isGenerating ? (
+                {isGenerating && !lesson ? (
                   <>
                     <div className="stage-heading">
                       <div className="lesson-title-group">
@@ -1752,7 +1842,7 @@ export default function LessonWorkspace() {
                         </span>
                         <span className="lesson-type">LESSON</span>
                         <h1>
-                          {lesson ? lesson.title : generatingStageTitles[activeTopic]}
+                          {generatingStageTitles[activeTopic]}
                         </h1>
                       </div>
                     </div>
@@ -1856,48 +1946,53 @@ export default function LessonWorkspace() {
                         </div>
                       </div>
                       <div className="canvas-instruction">
-                        <label className="chapter-picker">
-                          <span>
-                            Chapter {at.index + 1} of {lesson.beats.length}
-                          </span>
-                          <select
-                            aria-label="Jump to chapter"
-                            value={at.index}
-                            onChange={(e) =>
-                              jump(
-                                lesson.beats
-                                  .slice(0, Number(e.target.value))
-                                  .reduce(
-                                    (sum, beat) => sum + beat.durationMs,
-                                    0,
-                                  ),
-                              )
+                        <p className="stage-instruction-copy">
+                          {STAGE_INSTRUCTIONS[lesson.engine] || at.beat.title}
+                        </p>
+                        <div className="stage-instruction-actions">
+                          <label className="chapter-picker">
+                            <span>
+                              {at.index + 1} / {lesson.beats.length}
+                            </span>
+                            <select
+                              aria-label="Jump to chapter"
+                              value={at.index}
+                              onChange={(e) =>
+                                jump(
+                                  lesson.beats
+                                    .slice(0, Number(e.target.value))
+                                    .reduce(
+                                      (sum, beat) => sum + beat.durationMs,
+                                      0,
+                                    ),
+                                )
+                              }
+                            >
+                              {lesson.beats.map((beat, index) => (
+                                <option key={beat.id} value={index}>
+                                  {beat.title}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <button
+                            className="icon-button lecture-focus-toggle"
+                            aria-label={
+                              focusMode ? "Exit focus view" : "Focus on lecture"
                             }
+                            title={
+                              focusMode ? "Exit focus view" : "Focus on lecture"
+                            }
+                            aria-pressed={focusMode}
+                            onClick={() => setFocusMode(!focusMode)}
                           >
-                            {lesson.beats.map((beat, index) => (
-                              <option key={beat.id} value={index}>
-                                {beat.title}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <button
-                          className="icon-button lecture-focus-toggle"
-                          aria-label={
-                            focusMode ? "Exit focus view" : "Focus on lecture"
-                          }
-                          title={
-                            focusMode ? "Exit focus view" : "Focus on lecture"
-                          }
-                          aria-pressed={focusMode}
-                          onClick={() => setFocusMode(!focusMode)}
-                        >
-                          {focusMode ? (
-                            <Minimize2 size={18} />
-                          ) : (
-                            <Maximize2 size={18} />
-                          )}
-                        </button>
+                            {focusMode ? (
+                              <Minimize2 size={18} />
+                            ) : (
+                              <Maximize2 size={18} />
+                            )}
+                          </button>
+                        </div>
                       </div>
                       <nav
                         className="chapter-rail"
@@ -1973,7 +2068,7 @@ export default function LessonWorkspace() {
                         <MotionVideoDownload key={lesson.id} lesson={lesson} audio={audio} />
                       )}
                       <div
-                        className={`lesson-caption ${showCaptions || failedAudio || !audio[at.beat.id] || exploring ? "visible" : ""}`}
+                        className={`lesson-caption ${showCaptions || failedAudio || (focusMode && !audio[at.beat.id]) ? "visible" : ""}`}
                         aria-live={playing ? "off" : "polite"}
                       >
                         <Captions size={17} aria-hidden="true" />
@@ -2168,6 +2263,7 @@ export default function LessonWorkspace() {
                     </>
                   )
                 )}
+                <div className="stage-followup-dock">{followUpDock}</div>
               </section>
             )}
           </div>

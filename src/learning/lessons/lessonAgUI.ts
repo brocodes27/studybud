@@ -387,3 +387,23 @@ function deriveBaseFollowUpChips(
     },
   ];
 }
+
+/** Split narration text into spoken prefix and muted upcoming suffix based on beat progress. */
+export function splitNarrationProgress(
+  text: string,
+  progress: number,
+  active: boolean,
+): { spoken: string; upcoming: string } {
+  const clean = text.trim();
+  if (!clean) return { spoken: "", upcoming: "" };
+  if (!active) return { spoken: clean, upcoming: "" };
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  if (clamped >= 0.995) return { spoken: clean, upcoming: "" };
+  const words = clean.split(/\s+/);
+  if (words.length <= 2) return { spoken: clean, upcoming: "" };
+  const count = Math.max(1, Math.ceil(words.length * clamped));
+  return {
+    spoken: words.slice(0, count).join(" "),
+    upcoming: words.slice(count).join(" "),
+  };
+}

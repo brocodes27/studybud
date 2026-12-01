@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,21 +12,23 @@ import {
   Repeat,
   SkipBack,
   SkipForward,
-  Sliders,
   Tag,
   Volume2,
 } from "lucide-react";
 import {
   PYTHON,
-  breadboardNet,
   locate,
-  projectile,
   sortTrace,
   type Config,
   type Lesson,
 } from "../../../supabase/functions/_shared/visual-lessons";
 import "./scenes.css";
 import { CustomLessonScene } from "./CustomLessonScene";
+import {
+  BreadboardLab,
+  GeometryLab,
+  ProjectileLab,
+} from "./InteractiveLabScenes";
 import { StudioAudioEngine, voicingForChordBar } from "./studioAudio";
 
 type Props = {
@@ -142,9 +144,10 @@ function Algorithm({ lesson, time, onConfigChange }: Props) {
   const event = trace[shownIndex] ?? trace[trace.length - 1];
   const max = Math.max(...lesson.config.values);
   const width = 500 / event.values.length;
-  const [showCode, setShowCode] = useState(true);
+  const [showCode, setShowCode] = useState(false);
   const [draft, setDraft] = useState(lesson.config.values.join(", "));
   const [error, setError] = useState("");
+  const codeId = React.useId();
   useEffect(
     () => setDraft(lesson.config.values.join(", ")),
     [lesson.config.values],
@@ -166,14 +169,6 @@ function Algorithm({ lesson, time, onConfigChange }: Props) {
     onConfigChange({ ...lesson.config, values });
   }
 
-  const comparePair =
-    event.compare.length === 2
-      ? [
-          Math.min(event.compare[0], event.compare[1]),
-          Math.max(event.compare[0], event.compare[1]),
-        ]
-      : null;
-
   return (
     <div className={`ls-algorithm ${showCode ? "show-code" : ""}`}>
       <div className="ls-algo-visual">
@@ -190,40 +185,19 @@ function Algorithm({ lesson, time, onConfigChange }: Props) {
           aria-label={`Array ${event.values.join(", ")}. ${event.comparisons} comparisons and ${event.swaps} swaps.`}
         >
           <defs>
-            <linearGradient id="sort-bar-muted" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={`${codeId}-bar-muted`} x1="0" y1="0" x2="0" y2="1">
               <stop stopColor="var(--bar)" />
               <stop offset="1" stopColor="var(--bar)" stopOpacity=".5" />
             </linearGradient>
-            <linearGradient id="sort-bar-complete" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={`${codeId}-bar-complete`} x1="0" y1="0" x2="0" y2="1">
               <stop stopColor="var(--sorted)" />
               <stop offset="1" stopColor="var(--sorted)" stopOpacity=".75" />
             </linearGradient>
           </defs>
           <line x1="35" y1="266" x2="550" y2="266" className="ls-axis" />
-          {comparePair &&
-            (() => {
-              const [c0, c1] = comparePair;
-              const h0 = 60 + (event.values[c0] / max) * 150;
-              const h1 = 60 + (event.values[c1] / max) * 150;
-              const topY = 266 - Math.max(h0, h1) - 10;
-              const leftX = c0 * width + 39;
-              const boxW = (c1 - c0 + 1) * width;
-              return (
-                <rect
-                  x={leftX}
-                  y={topY}
-                  width={Math.max(24, boxW)}
-                  height={Math.max(h0, h1) + 16}
-                  rx="7"
-                  fill="none"
-                  stroke="var(--mint)"
-                  strokeWidth="1.6"
-                  opacity="0.7"
-                />
-              );
-            })()}
           {event.values.map((v, i) => {
             const active = event.compare.includes(i);
+            const isSortedBar = i >= event.values.length - event.sorted;
             let x = i * width + 45;
             const p = Math.min(1, (eventFloat - eventIndex) * 3);
             if (
@@ -247,9 +221,9 @@ function Algorithm({ lesson, time, onConfigChange }: Props) {
                   fill={
                     active
                       ? "var(--comparison)"
-                      : i >= event.values.length - event.sorted
-                        ? "url(#sort-bar-complete)"
-                        : "url(#sort-bar-muted)"
+                      : isSortedBar
+                        ? `url(#${codeId}-bar-complete)`
+                        : `url(#${codeId}-bar-muted)`
                   }
                 />
                 <text
@@ -264,7 +238,7 @@ function Algorithm({ lesson, time, onConfigChange }: Props) {
                   x={(width - 12) / 2}
                   y="291"
                   textAnchor="middle"
-                  className="ls-small"
+                  className={`ls-small ${active ? "is-comparing" : isSortedBar ? "is-sorted" : ""}`}
                 >
                   {v}
                 </text>
@@ -428,353 +402,6 @@ function Algorithm({ lesson, time, onConfigChange }: Props) {
     </div>
   );
 }
-function Geometry({ lesson, time, onConfigChange }: Props) {
-  const { a, b } = lesson.config;
-  const c = Math.hypot(a, b);
-  const at = locate(lesson, time);
-  const s = 180 / Math.max(a, b);
-  const A = { x: 260, y: 330 },
-    B = { x: 260 + b * s, y: 330 },
-    C = { x: 260, y: 330 - a * s };
-  const hA = [A, B, { x: B.x, y: B.y + b * s }, { x: A.x, y: A.y + b * s }];
-  const hB = [A, C, { x: C.x - a * s, y: C.y }, { x: A.x - a * s, y: A.y }];
-  const dx = C.x - B.x,
-    dy = C.y - B.y;
-  const hC = [B, C, { x: C.x - dy, y: C.y + dx }, { x: B.x - dy, y: B.y + dx }];
-  const points = (ps: { x: number; y: number }[]) =>
-    ps.map((p) => `${p.x},${p.y}`).join(" ");
-  return (
-    <div className="ls-lab">
-      <div>
-        <svg
-          viewBox="0 0 700 550"
-          role="img"
-          aria-label={`Right triangle with legs ${a} and ${b}; hypotenuse ${fmt(c, 2)}. Squares have areas ${a * a}, ${b * b}, ${a * a + b * b}.`}
-        >
-          {at.index >= 1 && (
-            <>
-              <polygon
-                points={points(hA)}
-                fill="var(--geometry-green)"
-                stroke="#629b85"
-              />
-              <polygon
-                points={points(hB)}
-                fill="var(--geometry-purple)"
-                stroke="#9c83cd"
-              />
-              <polygon
-                points={points(hC)}
-                fill="var(--geometry-blue)"
-                stroke="#729fc2"
-              />
-            </>
-          )}
-          <polygon
-            points={points([A, B, C])}
-            fill="var(--canvas)"
-            stroke="var(--ink)"
-            strokeWidth="2.5"
-          />
-          <path
-            d={`M${A.x} ${A.y - 16}h16v16`}
-            fill="none"
-            stroke="var(--ink)"
-            strokeWidth="2"
-          />
-          <text
-            x={A.x - 16}
-            y={(A.y + C.y) / 2}
-            textAnchor="end"
-            className="ls-number"
-          >
-            a = {a}
-          </text>
-          <text
-            x={(A.x + B.x) / 2}
-            y={A.y + 24}
-            textAnchor="middle"
-            className="ls-number"
-          >
-            b = {b}
-          </text>
-          <text
-            x={(B.x + C.x) / 2 + 10}
-            y={(B.y + C.y) / 2 - 12}
-            className="ls-number"
-          >
-            c = {fmt(c, 2)}
-          </text>
-          {at.index >= 1 && (
-            <>
-              <text
-                x={A.x - (a * s) / 2}
-                y={(A.y + C.y) / 2}
-                textAnchor="middle"
-                className="ls-formula-label"
-              >
-                {a * a}
-              </text>
-              <text
-                x={(A.x + B.x) / 2}
-                y={A.y + (b * s) / 2 + 24}
-                textAnchor="middle"
-                className="ls-formula-label"
-              >
-                {b * b}
-              </text>
-              <text
-                x={(B.x + C.x - dy) / 2}
-                y={(B.y + C.y + dx) / 2}
-                textAnchor="middle"
-                className="ls-formula-label"
-              >
-                {a * a + b * b}
-              </text>
-            </>
-          )}
-        </svg>
-        {at.index >= 4 && (
-          <div className="ls-area-proof">
-            <h3>A general proof by area</h3>
-            <svg
-              viewBox="0 0 360 350"
-              role="img"
-              aria-label="Four congruent right triangles surround a central square of side c inside a larger square of side a plus b"
-            >
-              <g transform="translate(30,20)">
-                {(() => {
-                  const S = 280,
-                    k = S / (a + b),
-                    ak = a * k,
-                    bk = b * k;
-                  const polys = [
-                    `0,0 ${ak},0 0,${bk}`,
-                    `${ak},0 ${S},0 ${S},${ak}`,
-                    `${S},${ak} ${S},${S} ${bk},${S}`,
-                    `${bk},${S} 0,${S} 0,${bk}`,
-                  ];
-                  return (
-                    <>
-                      <rect
-                        width={S}
-                        height={S}
-                        fill="var(--geometry-blue)"
-                        stroke="var(--ink)"
-                      />
-                      {polys.map((points, i) => (
-                        <polygon
-                          key={i}
-                          points={points}
-                          fill={
-                            i % 2
-                              ? "var(--geometry-purple)"
-                              : "var(--geometry-green)"
-                          }
-                          stroke="var(--line)"
-                        />
-                      ))}
-                      <text
-                        x={S / 2}
-                        y={S / 2}
-                        textAnchor="middle"
-                        className="ls-number"
-                      >
-                        c²
-                      </text>
-                      <text
-                        x={S / 2}
-                        y={S + 27}
-                        textAnchor="middle"
-                        className="ls-small"
-                      >
-                        a + b
-                      </text>
-                    </>
-                  );
-                })()}
-              </g>
-            </svg>
-            <p className="ls-equation">(a + b)² − 4(ab / 2) = c²</p>
-            <p className="ls-equation">a² + b² = c²</p>
-            <p className="ls-footnote">
-              Each triangle has area ab/2. Adjacent acute angles add to 90°, so
-              the remaining central quadrilateral is a square. Expanding (a+b)²
-              cancels the 2ab term.
-            </p>
-          </div>
-        )}
-        <p className="ls-equation">
-          {a}² <span>+</span> {b}² <span>=</span> {fmt(a * a + b * b, 2)}{" "}
-          <span>= c²</span>
-        </p>
-        <p className="ls-footnote">
-          Numerical illustration · right triangle · area in square units
-        </p>
-      </div>
-      <aside className="ls-controls">
-        <h3>Explore the relationship</h3>
-        <Slider
-          label="Side a"
-          value={a}
-          min={1}
-          max={12}
-          onChange={(a) => onConfigChange({ ...lesson.config, a })}
-        />
-        <Slider
-          label="Side b"
-          value={b}
-          min={1}
-          max={12}
-          onChange={(b) => onConfigChange({ ...lesson.config, b })}
-        />
-        <Stats
-          items={[
-            ["a²", String(a * a)],
-            ["b²", String(b * b)],
-            ["c²", String(a * a + b * b)],
-          ]}
-        />
-        <p>
-          The two smaller square areas add to the larger square area. The
-          controls preserve the right angle.
-        </p>
-      </aside>
-    </div>
-  );
-}
-function Projectile({ lesson, time, onConfigChange }: Props) {
-  const c = lesson.config;
-  const duration = lesson.beats.reduce((n, b) => n + b.durationMs, 0);
-  const fraction = Math.max(0, Math.min(1, time / duration));
-  const full = projectile(c, 1e6);
-  const state = projectile(c, full.flight * fraction);
-  const other = { ...c, angle: c.angle === 15 ? 30 : 15 };
-  const otherFull = projectile(other, 1e6);
-  const xScale = 480 / Math.max(full.range, otherFull.range, 1),
-    yScale = 190 / Math.max(full.apex, otherFull.apex, 1);
-  const X = (x: number) => 60 + x * xScale,
-    Y = (y: number) => 250 - y * yScale;
-  const path = (config: Config) => {
-    const f = projectile(config, 1e6);
-    return Array.from({ length: 81 }, (_, i) => {
-      const p = projectile(config, (f.flight * i) / 80);
-      return `${i ? "L" : "M"}${X(p.x)},${Y(p.y)}`;
-    }).join(" ");
-  };
-  return (
-    <div className="ls-lab">
-      <div>
-        <svg
-          viewBox="0 0 600 330"
-          role="img"
-          aria-label={`Projectile at ${fmt(state.x)} meters horizontally and ${fmt(state.y)} meters high. Horizontal velocity ${fmt(state.vx)}, vertical velocity ${fmt(state.vy)} meters per second.`}
-        >
-          <defs>
-            <marker
-              id="ls-arrow"
-              markerWidth="6"
-              markerHeight="6"
-              refX="5"
-              refY="3"
-              orient="auto-start-reverse"
-            >
-              <path d="M0 0L6 3L0 6Z" fill="context-stroke" />
-            </marker>
-          </defs>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <line
-              key={i}
-              x1="60"
-              x2="550"
-              y1={250 - i * 45}
-              y2={250 - i * 45}
-              stroke="var(--line)"
-            />
-          ))}
-          <line x1="60" y1="250" x2="560" y2="250" className="ls-axis" />
-          <line x1="60" y1="250" x2="60" y2="35" className="ls-axis" />
-          <path
-            d={path(other)}
-            fill="none"
-            stroke="#c4cad7"
-            strokeWidth="2"
-            strokeDasharray="5 6"
-          />
-          <path d={path(c)} fill="none" stroke="var(--mint)" strokeWidth="3" />
-          <circle cx={X(state.x)} cy={Y(state.y)} r="8" fill="var(--mint)" />
-          <line
-            x1={X(state.x)}
-            y1={Y(state.y)}
-            x2={X(state.x) + state.vx * 2}
-            y2={Y(state.y)}
-            stroke="#7c6cbe"
-            strokeWidth="2"
-            markerEnd="url(#ls-arrow)"
-          />
-          <line
-            x1={X(state.x)}
-            y1={Y(state.y)}
-            x2={X(state.x)}
-            y2={Y(state.y) - state.vy * 2}
-            stroke="#c4864d"
-            strokeWidth="2"
-            markerEnd="url(#ls-arrow)"
-          />
-          <text x="282" y="310" className="ls-small">
-            Horizontal distance (m)
-          </text>
-          <text x="70" y="24" className="ls-small">
-            Height (m)
-          </text>
-          <text x="350" y="28" className="ls-small">
-            Dashed: {other.angle}° comparison
-          </text>
-        </svg>
-        <Stats
-          items={[
-            ["vₓ", `${fmt(state.vx)} m/s`],
-            ["vᵧ", `${fmt(state.vy)} m/s`],
-            ["Flight time", `${fmt(full.flight, 2)} s`],
-            ["Range", `${fmt(full.range)} m`],
-          ]}
-        />
-      </div>
-      <aside className="ls-controls">
-        <h3>Launch controls</h3>
-        <Slider
-          label="Initial speed"
-          value={c.speed}
-          min={1}
-          max={50}
-          unit=" m/s"
-          onChange={(speed) => onConfigChange({ ...c, speed })}
-        />
-        <Slider
-          label="Launch angle"
-          value={c.angle}
-          min={5}
-          max={85}
-          unit="°"
-          onChange={(angle) => onConfigChange({ ...c, angle })}
-        />
-        <Slider
-          label="Gravity"
-          value={c.gravity}
-          min={1}
-          max={20}
-          step={0.01}
-          unit=" m/s²"
-          onChange={(gravity) => onConfigChange({ ...c, gravity })}
-        />
-        <p>
-          Ideal model: no air resistance, flat ground, equal launch and landing
-          height. Scrub the lesson to inspect the velocity vectors.
-        </p>
-      </aside>
-    </div>
-  );
-}
 const NOTE_NAMES = [
   "C",
   "C♯",
@@ -788,20 +415,6 @@ const NOTE_NAMES = [
   "A",
   "B♭",
   "B",
-];
-const FIFTHS = [
-  "C",
-  "G",
-  "D",
-  "A",
-  "E",
-  "B",
-  "F♯",
-  "D♭",
-  "A♭",
-  "E♭",
-  "B♭",
-  "F",
 ];
 const TRACKS = ["Piano", "Kick", "Snare", "Hi-hat"];
 /** Pure scheduling window: a cursor is consumed only once, and seeks reset it to null. */
@@ -862,11 +475,33 @@ const STUDIO_TABS = [
   "Piano roll",
   "Drum grid",
   "Chord strip",
+  "Circle of fifths",
   "Score",
   "Mixer",
 ] as const;
 
 type StudioTab = (typeof STUDIO_TABS)[number];
+
+const FIFTHS_RING: {
+  major: string;
+  minor: string;
+  sig: string;
+  pc: number;
+  note: string;
+}[] = [
+  { major: "C", minor: "Am", sig: "0", pc: 0, note: "no sharps or flats" },
+  { major: "G", minor: "Em", sig: "1♯", pc: 7, note: "1 sharp: F♯" },
+  { major: "D", minor: "Bm", sig: "2♯", pc: 2, note: "2 sharps: F♯, C♯" },
+  { major: "A", minor: "F♯m", sig: "3♯", pc: 9, note: "3 sharps: F♯, C♯, G♯" },
+  { major: "E", minor: "C♯m", sig: "4♯", pc: 4, note: "4 sharps: F♯, C♯, G♯, D♯" },
+  { major: "B", minor: "G♯m", sig: "5♯", pc: 11, note: "5 sharps: F♯, C♯, G♯, D♯, A♯" },
+  { major: "F♯", minor: "D♯m", sig: "6♯", pc: 6, note: "6 sharps or 6 flats" },
+  { major: "D♭", minor: "B♭m", sig: "5♭", pc: 1, note: "5 flats: B♭, E♭, A♭, D♭, G♭" },
+  { major: "A♭", minor: "Fm", sig: "4♭", pc: 8, note: "4 flats: B♭, E♭, A♭, D♭" },
+  { major: "E♭", minor: "Cm", sig: "3♭", pc: 3, note: "3 flats: B♭, E♭, A♭" },
+  { major: "B♭", minor: "Gm", sig: "2♭", pc: 10, note: "2 flats: B♭, E♭" },
+  { major: "F", minor: "Dm", sig: "1♭", pc: 5, note: "1 flat: B♭" },
+];
 
 const STUDIO_PROGRESSIONS: {
   name: string;
@@ -973,11 +608,14 @@ function Music({
   const [progressionIdx, setProgressionIdx] = useState(
     inferredMode === "minor" ? 0 : 1,
   );
+  const [voicingStyle, setVoicingStyle] = useState<"block" | "arpeggio">("block");
+  const [alternateBar4, setAlternateBar4] = useState(false);
   useEffect(() => {
     const nextMode: "minor" | "major" =
       c.scaleMode === "minor" || /minor/i.test(lesson.title) ? "minor" : "major";
     setScaleMode(nextMode);
     setProgressionIdx(nextMode === "minor" ? 0 : 1);
+    setAlternateBar4(false);
   }, [lesson.id, c.scaleMode, lesson.title]);
   const [showKeys, setShowKeys] = useState(true);
   const [loopEnabled, setLoopEnabled] = useState(true);
@@ -995,8 +633,19 @@ function Music({
     muted,
     scaleMode,
     progressionIdx,
+    voicingStyle,
+    alternateBar4,
   });
-  live.current = { patterns, gains, c, muted, scaleMode, progressionIdx };
+  live.current = {
+    patterns,
+    gains,
+    c,
+    muted,
+    scaleMode,
+    progressionIdx,
+    voicingStyle,
+    alternateBar4,
+  };
   const clearNotes = () => {
     engineRef.current?.stopAll();
     nextTick.current = null;
@@ -1079,6 +728,8 @@ function Music({
         c,
         muted: isMuted,
         progressionIdx: progIdx,
+        voicingStyle: vStyle,
+        alternateBar4: alt4,
       } = live.current;
       const window = musicWindow(
         lessonSeconds(),
@@ -1095,7 +746,11 @@ function Music({
         const cursor = event.step;
         const when = curEngine.currentTime + event.delay;
         const duck = playing ? 0.36 : 1;
-        const bar = prog.bars[Math.floor(cursor / 4) % 4];
+        const barIdx = Math.floor(cursor / 4) % 4;
+        const bar =
+          barIdx === 3 && alt4
+            ? { semitones: 7, minor: true, roman: "v" }
+            : prog.bars[barIdx];
         patterns.forEach((pattern, track) => {
           if (!pattern[cursor] || gains[track] <= 0) return;
           if (track === 0) {
@@ -1109,7 +764,7 @@ function Music({
               when,
               Math.min(1, gains[0] * 1.85) * duck,
               Math.max(0.55, stepDur * 4.2),
-              0.012,
+              vStyle === "arpeggio" ? 0.08 : 0.012,
             );
           } else if (track === 1) {
             curEngine.playKick(when, Math.min(1, gains[1] * 1.25) * duck);
@@ -1142,7 +797,6 @@ function Music({
       ? ["1", "2", "♭3", "4", "5", "♭6", "♭7", "1"]
       : ["1", "2", "3", "4", "5", "6", "7", "1"];
   const scaleMidis = scaleOffsets.map((o) => root + o);
-  const triad = [root, root + (scaleMode === "minor" ? 3 : 4), root + 7];
   const written = musicStaff(root, scaleMode);
   const upper = Math.min(...written.map((n) => n.y)),
     lower = Math.max(...written.map((n) => n.y));
@@ -1182,8 +836,22 @@ function Music({
       semitones,
       Boolean(isMinor),
     );
-    engine.playPianoChord([bass, ...tones], engine.currentTime, 0.84, 1.9, 0.014);
+    engine.playPianoChord(
+      [bass, ...tones],
+      engine.currentTime,
+      0.84,
+      1.9,
+      voicingStyle === "arpeggio" ? 0.085 : 0.014,
+    );
   };
+
+  const activeBars = progression.bars.map((bar, idx) =>
+    idx === 3 && alternateBar4
+      ? { semitones: 7, minor: true, roman: "v (alt)" }
+      : bar,
+  );
+  const fifthEntry =
+    FIFTHS_RING.find((f) => f.pc === root % 12) || FIFTHS_RING[0];
 
   return (
     <div className="ls-music ls-daw">
@@ -1448,7 +1116,7 @@ function Music({
               ))}
             </div>
             <div className="ls-arr-lane lane-chords">
-              {progression.bars.map((bar, idx) => (
+              {activeBars.map((bar, idx) => (
                 <button
                   key={idx}
                   type="button"
@@ -1481,8 +1149,30 @@ function Music({
 
       {studioTab === "Chord strip" && (
         <div className="ls-daw-chords" aria-label="Chord progression strip">
+          <div className="ls-chord-toolbar">
+            <div className="ls-chord-style-group" role="group" aria-label="Voicing style">
+              <span>Style</span>
+              {(["block", "arpeggio"] as const).map((style) => (
+                <button
+                  key={style}
+                  type="button"
+                  className={voicingStyle === style ? "is-active" : ""}
+                  onClick={() => setVoicingStyle(style)}
+                >
+                  {style === "block" ? "Block" : "Arpeggio"}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={`ls-alt-cadence-btn ${alternateBar4 ? "is-active" : ""}`}
+              onClick={() => setAlternateBar4((v) => !v)}
+            >
+              {alternateBar4 ? "Restore bar 4" : "Try minor v in bar 4"}
+            </button>
+          </div>
           <div className="ls-chord-bars">
-            {progression.bars.map((bar, idx) => (
+            {activeBars.map((bar, idx) => (
               <button
                 key={idx}
                 type="button"
@@ -1505,7 +1195,10 @@ function Music({
                 key={p.name}
                 type="button"
                 className={progressionIdx === idx ? "is-active" : ""}
-                onClick={() => setProgressionIdx(idx)}
+                onClick={() => {
+                  setProgressionIdx(idx);
+                  setAlternateBar4(false);
+                }}
               >
                 {p.name} <small>{p.tag}</small>
               </button>
@@ -1514,216 +1207,276 @@ function Music({
         </div>
       )}
 
-      <div className={`ls-music-top ${studioTab === "Score" ? "is-focused" : ""}`}>
-        <div>
-          <h3>Hear the staff & triad</h3>
+      {studioTab === "Circle of fifths" && (
+        <div className="ls-fifths-panel" aria-label="Interactive Circle of Fifths">
           <svg
-            viewBox="0 -25 430 185"
+            viewBox="0 0 300 300"
+            className="ls-fifths-wheel-svg"
             role="img"
-            aria-label={`Treble staff showing ${written.map((n) => n.label).join(", ")} ${scaleMode} triad`}
+            aria-label="Interactive circle of fifths showing major and relative minor keys"
           >
-            {[25, 37, 49, 61, 73].map((y) => (
-              <line
-                key={y}
-                x1="30"
-                x2="400"
-                y1={y}
-                y2={y}
-                stroke="var(--line)"
-              />
-            ))}
-            <text x="35" y="77" fontSize="70" fill="var(--muted)">
-              𝄞
-            </text>
-            {Array.from(
-              { length: Math.max(0, Math.floor((lower - 73) / 12)) },
-              (_, i) => (
-                <line
-                  key={`below${i}`}
-                  x1="202"
-                  x2="238"
-                  y1={85 + i * 12}
-                  y2={85 + i * 12}
-                  stroke="var(--muted)"
-                />
-              ),
-            )}
-            {Array.from(
-              { length: Math.max(0, Math.floor((25 - upper) / 12)) },
-              (_, i) => (
-                <line
-                  key={`above${i}`}
-                  x1="202"
-                  x2="238"
-                  y1={13 - i * 12}
-                  y2={13 - i * 12}
-                  stroke="var(--muted)"
-                />
-              ),
-            )}
-            {written.map((note, i) => (
-              <g key={i}>
-                <ellipse
-                  cx="220"
-                  cy={note.y}
-                  rx="10"
-                  ry="7"
-                  transform={`rotate(-18 220 ${note.y})`}
-                  fill="var(--scene-purple)"
-                />
-                {note.accidental !== 0 && (
-                  <text
-                    x="188"
-                    y={note.y + 5}
-                    fontSize="19"
-                    fill="var(--scene-purple)"
-                  >
-                    {note.accidental === 1
-                      ? "♯"
-                      : note.accidental === -1
-                        ? "♭"
-                        : "𝄪"}
-                  </text>
-                )}
-              </g>
-            ))}
-            <line
-              x1={stemDown ? 211 : 229}
-              x2={stemDown ? 211 : 229}
-              y1={stemDown ? upper : lower}
-              y2={stemDown ? lower + 35 : upper - 35}
-              stroke="var(--scene-purple)"
-              strokeWidth="2"
-            />
-          </svg>
-          <p className="ls-footnote">
-            {written.map((n) => n.label).join(" · ")} — notation, highlighted
-            keys and sound share your selected root.
-          </p>
-          <div className="ls-daw-sliders">
-            <Slider
-              label="Chord root"
-              value={root}
-              min={48}
-              max={72}
-              onChange={(root) => onConfigChange({ ...c, root })}
-            />
-            <Slider
-              label="Tempo"
-              value={c.bpm}
-              min={40}
-              max={200}
-              unit=" BPM"
-              onChange={(bpm) => onConfigChange({ ...c, bpm })}
-            />
-          </div>
-        </div>
-        <div className="ls-fifths">
-          <svg viewBox="0 0 220 220" role="img" aria-label="Circle of fifths">
-            <circle
-              cx="110"
-              cy="110"
-              r="77"
-              fill="none"
-              stroke="var(--line)"
-              strokeWidth="28"
-            />
-            {FIFTHS.map((note, i) => {
-              const angle = (i * Math.PI) / 6 - Math.PI / 2;
+            <circle cx="150" cy="150" r="108" fill="none" stroke="var(--line)" strokeWidth="36" />
+            <circle cx="150" cy="150" r="68" fill="none" stroke="var(--line)" strokeOpacity="0.6" strokeWidth="26" />
+            {FIFTHS_RING.map((item, i) => {
+              const ang = (i * Math.PI) / 6 - Math.PI / 2;
+              const selectedMajor = item.pc === root % 12;
+              const majX = 150 + 108 * Math.cos(ang);
+              const majY = 150 + 108 * Math.sin(ang);
+              const minX = 150 + 68 * Math.cos(ang);
+              const minY = 150 + 68 * Math.sin(ang);
+              const sigX = 150 + 136 * Math.cos(ang);
+              const sigY = 150 + 136 * Math.sin(ang);
               return (
-                <text
-                  key={note}
-                  x={110 + 77 * Math.cos(angle)}
-                  y={116 + 77 * Math.sin(angle)}
-                  textAnchor="middle"
-                  className={
-                    [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5][i] === root % 12
-                      ? "ls-root-note"
-                      : "ls-small"
-                  }
+                <g
+                  key={item.major}
+                  className={`ls-fifths-key ${selectedMajor ? "is-selected" : ""}`}
+                  onClick={() => {
+                    onConfigChange({ ...c, root: 60 + item.pc, scaleMode: "major" });
+                    setScaleMode("major");
+                    void enable().then((eng) => {
+                      if (eng && !live.current.muted) {
+                        const baseMidi = 60 + item.pc;
+                        eng.playPianoChord([baseMidi, baseMidi + 4, baseMidi + 7], eng.currentTime, 0.8, 1.5, 0.02);
+                      }
+                    });
+                  }}
                 >
-                  {note}
-                </text>
+                  <circle
+                    cx={majX}
+                    cy={majY}
+                    r={selectedMajor ? 16 : 13}
+                    fill={selectedMajor ? "var(--mint)" : "transparent"}
+                  />
+                  <text
+                    x={majX}
+                    y={majY + 4}
+                    textAnchor="middle"
+                    fill={selectedMajor ? "var(--mint-ink)" : "var(--ink)"}
+                    fontSize="11.5"
+                    fontWeight={selectedMajor ? "700" : "500"}
+                  >
+                    {item.major}
+                  </text>
+                  <text
+                    x={minX}
+                    y={minY + 3.5}
+                    textAnchor="middle"
+                    fill={selectedMajor && scaleMode === "minor" ? "var(--mint)" : "var(--muted)"}
+                    fontSize="9.5"
+                  >
+                    {item.minor}
+                  </text>
+                  <text
+                    x={sigX}
+                    y={sigY + 3}
+                    textAnchor="middle"
+                    fill={item.sig.includes("♯") ? "#e48d72" : item.sig.includes("♭") ? "#5ab2f6" : "var(--muted)"}
+                    fontSize="8.5"
+                  >
+                    {item.sig}
+                  </text>
+                </g>
               );
             })}
-            <text x="110" y="108" textAnchor="middle" className="ls-small">
-              Circle of
+            <text x="150" y="146" textAnchor="middle" fill="var(--ink)" fontSize="13" fontWeight="600">
+              {scaleMode === "minor" ? `${NOTE_NAMES[root % 12]} minor` : `${fifthEntry.major} major`}
             </text>
-            <text x="110" y="126" textAnchor="middle" className="ls-small">
-              fifths
+            <text x="150" y="162" textAnchor="middle" fill="var(--muted)" fontSize="9.5">
+              {fifthEntry.sig} · rel {fifthEntry.minor}
             </text>
           </svg>
-        </div>
-      </div>
 
-      <div
-        className={`ls-sequencer-section ${studioTab === "Drum grid" || studioTab === "Mixer" ? "is-focused" : ""}`}
-      >
-        <div className="ls-sequencer-head">
-          <div>
-            <h3>Four-track step sequencer &amp; mixer</h3>
-            <p>
-              {playing
-                ? "Following the lesson timeline"
-                : "16 sixteenth notes · edit any step or fader"}
+          <div className="ls-fifths-inspector">
+            <span className="ls-fifths-kicker">CIRCLE OF FIFTHS</span>
+            <h3>
+              {NOTE_NAMES[root % 12]} {scaleMode}
+            </h3>
+            <p>{fifthEntry.note}</p>
+            <small>Relative key pair: {fifthEntry.major} major / {fifthEntry.minor}</small>
+            <p className="ls-fifths-guide">
+              Click any wedge to transpose the keyboard &amp; chord progression.
+              Clockwise steps add one sharp; counter-clockwise adds one flat.
             </p>
           </div>
-          <button type="button" onClick={toggleStudioPlay}>
-            {playing
-              ? armed
-                ? "Disable instruments"
-                : "Enable instruments"
-              : audition
-                ? "Stop preview"
-                : "Preview loop"}
-          </button>
         </div>
-        <div className="ls-sequencer">
-          {TRACKS.map((name, track) => (
-            <div className="ls-track" key={name}>
-              <span>{name}</span>
-              <div className="ls-steps">
-                {patterns[track].map((on, i) => (
-                  <button
-                    key={i}
-                    aria-label={`${name} step ${i + 1}`}
-                    aria-pressed={on}
-                    className={`${on ? "on" : ""} ${active && step === i ? "playing" : ""} ${i % 4 === 0 ? "downbeat" : ""}`}
-                    onClick={() =>
-                      onConfigChange({
-                        ...c,
-                        patterns: patterns.map((pattern, j) =>
-                          j === track
-                            ? pattern.map((value, k) =>
-                                k === i ? !value : value,
-                              )
-                            : pattern,
-                        ),
-                      })
-                    }
+      )}
+
+      {studioTab === "Score" && (
+        <div className="ls-music-top is-focused">
+          <div>
+            <h3>Hear the staff &amp; triad</h3>
+            <svg
+              viewBox="0 -25 430 185"
+              role="img"
+              aria-label={`Treble staff showing ${written.map((n) => n.label).join(", ")} ${scaleMode} triad`}
+            >
+              {[25, 37, 49, 61, 73].map((y) => (
+                <line
+                  key={y}
+                  x1="30"
+                  x2="400"
+                  y1={y}
+                  y2={y}
+                  stroke="var(--line)"
+                />
+              ))}
+              <text x="35" y="77" fontSize="70" fill="var(--muted)">
+                𝄞
+              </text>
+              {Array.from(
+                { length: Math.max(0, Math.floor((lower - 73) / 12)) },
+                (_, i) => (
+                  <line
+                    key={`below${i}`}
+                    x1="202"
+                    x2="238"
+                    y1={85 + i * 12}
+                    y2={85 + i * 12}
+                    stroke="var(--muted)"
                   />
-                ))}
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={gains[track]}
-                aria-label={`${name} volume`}
-                onChange={(e) =>
-                  onConfigChange({
-                    ...c,
-                    trackGains: gains.map((gain, i) =>
-                      i === track ? Number(e.target.value) : gain,
-                    ),
-                  })
-                }
+                ),
+              )}
+              {Array.from(
+                { length: Math.max(0, Math.floor((25 - upper) / 12)) },
+                (_, i) => (
+                  <line
+                    key={`above${i}`}
+                    x1="202"
+                    x2="238"
+                    y1={13 - i * 12}
+                    y2={13 - i * 12}
+                    stroke="var(--muted)"
+                  />
+                ),
+              )}
+              {written.map((note, i) => (
+                <g key={i}>
+                  <ellipse
+                    cx="220"
+                    cy={note.y}
+                    rx="10"
+                    ry="7"
+                    transform={`rotate(-18 220 ${note.y})`}
+                    fill="var(--mint)"
+                  />
+                  {note.accidental !== 0 && (
+                    <text
+                      x="188"
+                      y={note.y + 5}
+                      fontSize="19"
+                      fill="#5ab2f6"
+                    >
+                      {note.accidental === 1
+                        ? "♯"
+                        : note.accidental === -1
+                          ? "♭"
+                          : "𝄪"}
+                    </text>
+                  )}
+                </g>
+              ))}
+              <line
+                x1={stemDown ? 211 : 229}
+                x2={stemDown ? 211 : 229}
+                y1={stemDown ? upper : lower}
+                y2={stemDown ? lower + 35 : upper - 35}
+                stroke="var(--mint)"
+                strokeWidth="2"
+              />
+            </svg>
+            <p className="ls-footnote">
+              {written.map((n) => n.label).join(" · ")} — notation, highlighted
+              keys and sound share your selected root.
+            </p>
+            <div className="ls-daw-sliders">
+              <Slider
+                label="Chord root"
+                value={root}
+                min={48}
+                max={72}
+                onChange={(nextRoot) => onConfigChange({ ...c, root: nextRoot })}
+              />
+              <Slider
+                label="Tempo"
+                value={c.bpm}
+                min={40}
+                max={200}
+                unit=" BPM"
+                onChange={(bpm) => onConfigChange({ ...c, bpm })}
               />
             </div>
-          ))}
+          </div>
         </div>
-      </div>
+      )}
+
+      {(studioTab === "Drum grid" || studioTab === "Mixer") && (
+        <div className="ls-sequencer-section is-focused">
+          <div className="ls-sequencer-head">
+            <div>
+              <h3>Four-track step sequencer &amp; mixer</h3>
+              <p>
+                {playing
+                  ? "Following the lesson timeline"
+                  : "16 sixteenth notes · edit any step or fader"}
+              </p>
+            </div>
+            <button type="button" onClick={toggleStudioPlay}>
+              {playing
+                ? armed
+                  ? "Disable instruments"
+                  : "Enable instruments"
+                : audition
+                  ? "Stop preview"
+                  : "Preview loop"}
+            </button>
+          </div>
+          <div className="ls-sequencer">
+            {TRACKS.map((name, track) => (
+              <div className="ls-track" key={name}>
+                <span>{name}</span>
+                <div className="ls-steps">
+                  {patterns[track].map((on, i) => (
+                    <button
+                      key={i}
+                      aria-label={`${name} step ${i + 1}`}
+                      aria-pressed={on}
+                      className={`${on ? "on" : ""} ${active && step === i ? "playing" : ""} ${i % 4 === 0 ? "downbeat" : ""}`}
+                      onClick={() =>
+                        onConfigChange({
+                          ...c,
+                          patterns: patterns.map((pattern, j) =>
+                            j === track
+                              ? pattern.map((value, k) =>
+                                  k === i ? !value : value,
+                                )
+                              : pattern,
+                          ),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={gains[track]}
+                  aria-label={`${name} volume`}
+                  onChange={(e) =>
+                    onConfigChange({
+                      ...c,
+                      trackGains: gains.map((gain, i) =>
+                        i === track ? Number(e.target.value) : gain,
+                      ),
+                    })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <p className="ls-footnote">
         Enable instruments once to unlock browser audio. During lessons, notes
@@ -1733,228 +1486,9 @@ function Music({
     </div>
   );
 }
-function Breadboard({ lesson, time, onConfigChange }: Props) {
-  const c = lesson.config;
-  const at = locate(lesson, time);
-  const current =
-    c.reversed || at.index < 2
-      ? 0
-      : Math.max(0, ((c.voltage - 2) / c.resistance) * 1000);
-  const [selected, setSelected] = useState("E12");
-  const x = (letter: string) =>
-    90 +
-    "ABCDEFGHIJ".indexOf(letter) * 32 +
-    ("ABCDEFGHIJ".indexOf(letter) > 4 ? 30 : 0);
-  const y = (row: number) => 48 + (row - 11) * 32;
-  const rows = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
-  return (
-    <div className="ls-lab">
-      <div>
-        <svg
-          viewBox="0 0 530 400"
-          role="img"
-          aria-label="Breadboard with ten columns A through J, center gap and numbered rows. Resistor D13 to D17, LED row17 to18."
-        >
-          <rect
-            x="50"
-            y="10"
-            width="430"
-            height="370"
-            rx="14"
-            fill="var(--board-surface)"
-            stroke="#535a68"
-          />
-          {["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"].map((letter) => (
-            <text
-              key={letter}
-              x={x(letter)}
-              y="30"
-              textAnchor="middle"
-              className="ls-small"
-            >
-              {letter}
-            </text>
-          ))}
-          {rows.map((row) => (
-            <g key={row}>
-              <text x="65" y={y(row) + 4} className="ls-small">
-                {row}
-              </text>
-              <line
-                x1={x("A")}
-                x2={x("E")}
-                y1={y(row)}
-                y2={y(row)}
-                stroke="#505868"
-                strokeWidth="6"
-              />
-              <line
-                x1={x("F")}
-                x2={x("J")}
-                y1={y(row)}
-                y2={y(row)}
-                stroke="#505868"
-                strokeWidth="6"
-              />
-              {"ABCDEFGHIJ".split("").map((letter) => (
-                <circle
-                  key={letter}
-                  cx={x(letter)}
-                  cy={y(row)}
-                  r="5"
-                  fill={
-                    breadboardNet(`${letter}${row}`) === breadboardNet(selected)
-                      ? "#cfdae5"
-                      : "#171e27"
-                  }
-                />
-              ))}
-            </g>
-          ))}
-          <path
-            d={`M${x("A")} ${y(13)}H30V${y(11)}H50`}
-            stroke="#b76053"
-            strokeWidth="3"
-            fill="none"
-          />
-          <text x="11" y={y(11) - 8} fill="#a24f43">
-            + {c.voltage}V
-          </text>
-          <path
-            d={`M${x("A")} ${y(18)}H30V${y(20)}H50`}
-            stroke="#566473"
-            strokeWidth="3"
-            fill="none"
-          />
-          <text x="5" y={y(20) + 23} className="ls-small">
-            GND
-          </text>
-          {at.index >= 1 && (
-            <g>
-              <line
-                x1={x("D")}
-                x2={x("D")}
-                y1={y(13)}
-                y2={y(17)}
-                stroke="#7e796b"
-                strokeWidth="3"
-              />
-              <rect
-                x={x("D") - 9}
-                y={y(14)}
-                width="18"
-                height="64"
-                rx="5"
-                fill="#d0ac76"
-                stroke="#987c51"
-              />
-              <path
-                d={`M${x("D") - 8} ${y(14) + 15}h16m-16 12h16m-16 14h16`}
-                stroke="#936035"
-                strokeWidth="4"
-              />
-            </g>
-          )}
-          {at.index >= 2 && (
-            <g>
-              <line
-                x1={x("E")}
-                x2={x("E")}
-                y1={y(17)}
-                y2={y(18)}
-                stroke="#7e796b"
-                strokeWidth="3"
-              />
-              <circle
-                cx={x("E")}
-                cy={(y(17) + y(18)) / 2}
-                r="13"
-                fill={current > 0 ? "#ed746a" : "#d1cec9"}
-                stroke="var(--mint)"
-              />
-              <text
-                x={x("E") + 20}
-                y={(y(17) + y(18)) / 2 + 4}
-                className="ls-small"
-              >
-                LED {c.reversed ? "− / +" : "+ / −"}
-              </text>
-            </g>
-          )}
-        </svg>
-        <Stats
-          items={[
-            ["LED current", `${fmt(current, 2)} mA`],
-            ["Forward drop", "2 V"],
-            ["Polarity", c.reversed ? "Reversed" : "Forward"],
-          ]}
-        />
-      </div>
-      <aside className="ls-controls">
-        <h3>Trace a connection</h3>
-        <label className="ls-field">
-          Selected hole
-          <select
-            value={selected}
-            onChange={(e) => setSelected(e.target.value)}
-          >
-            {rows.flatMap((row) =>
-              "ABCDEFGHIJ".split("").map((l) => (
-                <option key={`${l}${row}`}>
-                  {l}
-                  {row}
-                </option>
-              )),
-            )}
-          </select>
-        </label>
-        <p>
-          Highlighted holes share net <strong>{breadboardNet(selected)}</strong>
-          . The center gap separates the left and right groups.
-        </p>
-        <Slider
-          label="Supply"
-          value={c.voltage}
-          min={1}
-          max={12}
-          unit=" V"
-          onChange={(voltage) => onConfigChange({ ...c, voltage })}
-        />
-        <Slider
-          label="Resistance"
-          value={c.resistance}
-          min={100}
-          max={1000}
-          step={10}
-          unit=" Ω"
-          onChange={(resistance) => onConfigChange({ ...c, resistance })}
-        />
-        <label className="ls-checkbox">
-          <input
-            type="checkbox"
-            checked={c.reversed}
-            onChange={(e) =>
-              onConfigChange({ ...c, reversed: e.target.checked })
-            }
-          />{" "}
-          Reverse LED polarity
-        </label>
-        {current > 20 && (
-          <p className="ls-warning">
-            Current exceeds 20 mA. Increase resistance before trying this
-            circuit physically.
-          </p>
-        )}
-        <p>
-          Bounded DC illustration. Assumes an ideal supply and fixed 2 V LED
-          drop; reverse breakdown and heat are not simulated.
-        </p>
-      </aside>
-    </div>
-  );
-}
 function Language({
   lesson,
+  time,
   playing,
   muted = false,
   fetchPronunciationAudio,
@@ -1975,7 +1509,9 @@ function Language({
       active.source.onended = null;
       try {
         active.source.stop();
-      } catch {}
+      } catch {
+        /* Ignore already-stopped buffer source. */
+      }
       active.source.disconnect();
     }
     if (active.context) void active.context.close().catch(() => {});
@@ -2013,7 +1549,6 @@ function Language({
     };
     speech.current = active;
     try {
-      // Unlock audio in the original click gesture, before the network request.
       active.context = new AudioContext();
       await active.context.resume();
       const bytes = await fetchPronunciationAudio(
@@ -2047,7 +1582,9 @@ function Language({
     }
   }
   const words = lesson.config.words;
+  const at = locate(lesson, time);
   const [hidden, setHidden] = useState(false);
+  const [manualTab, setManualTab] = useState<"study" | "practice" | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [matched, setMatched] = useState<number[]>([]);
   const [status, setStatus] = useState("");
@@ -2055,93 +1592,175 @@ function Language({
     setMatched([]);
     setSelected(null);
     setStatus("");
-  }, [words]);
+    setManualTab(null);
+  }, [words, lesson.id]);
+  const activeTab: "study" | "practice" =
+    manualTab ?? (at.index >= lesson.beats.length - 1 ? "practice" : "study");
   const order = useMemo(() => words.map((_, i) => i).reverse(), [words]);
+
   return (
-    <div className="ls-language">
-      <div className="ls-section-heading">
-        <h3>Read it. Recall it. Connect it.</h3>
-        <button onClick={() => setHidden((v) => !v)}>
-          {hidden ? "Reveal meanings" : "Hide meanings"}
-        </button>
+    <div className="ls-language ls-lang-editorial">
+      <div className="ls-lang-topbar">
+        <div className="ls-lang-tabs" role="tablist" aria-label="Language view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "study"}
+            className={activeTab === "study" ? "is-active" : ""}
+            onClick={() => setManualTab("study")}
+          >
+            Study sheet
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "practice"}
+            className={activeTab === "practice" ? "is-active" : ""}
+            onClick={() => setManualTab("practice")}
+          >
+            Practice pairs ({matched.length}/{words.length})
+          </button>
+        </div>
+
+        {activeTab === "study" && (
+          <button
+            type="button"
+            className="ls-lang-recall-btn"
+            onClick={() => setHidden((v) => !v)}
+          >
+            {hidden ? "Reveal meanings" : "Hide meanings"}
+          </button>
+        )}
       </div>
-      <div className="ls-word-cards">
-        {words.map((word, i) => (
-          <article key={i}>
-            <span className="ls-small">WORD {i + 1}</span>
-            <h4>{word.word}</h4>
-            <p className="ls-pronunciation">{word.stress}</p>
-            <button
-              disabled={
-                speaking || playing || muted || !fetchPronunciationAudio
-              }
-              aria-label={`Hear ${word.word}`}
-              onClick={() => pronounce(word.word)}
-            >
-              Hear pronunciation
-            </button>
-            <p className={hidden ? "ls-concealed" : ""}>
-              {hidden ? "Try recalling the meaning" : word.meaning}
+
+      {activeTab === "study" ? (
+        <div className="ls-lang-sheet">
+          <div className="ls-lang-sheet-head">
+            <small>WRITING · {lesson.config.language.toUpperCase()}</small>
+            <h3>{lesson.title}</h3>
+          </div>
+          <div className="ls-lang-entries">
+            {words.map((word, i) => (
+              <article key={i} className="ls-lang-entry">
+                <div className="ls-lang-entry-top">
+                  <div>
+                    <h4>{word.word}</h4>
+                    <em className={hidden ? "ls-concealed" : ""}>
+                      {hidden ? "Tap reveal to check meaning" : word.meaning}
+                    </em>
+                  </div>
+                  <button
+                    type="button"
+                    className="ls-lang-speak-btn"
+                    disabled={
+                      speaking || playing || muted || !fetchPronunciationAudio
+                    }
+                    aria-label={`Hear ${word.word}`}
+                    onClick={() => pronounce(word.word)}
+                  >
+                    <Volume2 size={14} /> Hear pronunciation
+                  </button>
+                </div>
+                <p className="ls-lang-note">{word.stress}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="ls-lang-practice-card">
+          <div className="ls-lang-practice-head">
+            <div>
+              <small>PRACTICE</small>
+              <h3>Match the pairs</h3>
+              <p>Choose a word on the left, then its English partner.</p>
+            </div>
+            <div className="ls-lang-practice-progress">
+              <span>
+                {matched.length} of {words.length}
+              </span>
+              <div>
+                <i
+                  style={{
+                    width: `${words.length ? (matched.length / words.length) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="ls-matching">
+            <div>
+              {words.map((word, i) => (
+                <button
+                  key={i}
+                  disabled={matched.includes(i)}
+                  aria-pressed={selected === i}
+                  onClick={() => setSelected(i)}
+                  className={
+                    matched.includes(i)
+                      ? "matched"
+                      : selected === i
+                        ? "selected"
+                        : ""
+                  }
+                >
+                  {word.word}
+                  {matched.includes(i) ? " ✓" : ""}
+                </button>
+              ))}
+            </div>
+            <div>
+              {order.map((i) => (
+                <button
+                  key={i}
+                  disabled={matched.includes(i)}
+                  onClick={() => {
+                    if (selected === null) {
+                      setStatus("Select a word first.");
+                      return;
+                    }
+                    if (selected === i) {
+                      setMatched((m) => [...m, i]);
+                      setSelected(null);
+                      setStatus("Matched cleanly.");
+                    } else setStatus("Not that partner. Try again.");
+                  }}
+                  className={matched.includes(i) ? "matched" : ""}
+                >
+                  {words[i].meaning}
+                  {matched.includes(i) ? " ✓" : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="ls-lang-practice-foot">
+            <p role="status">
+              {matched.length === words.length
+                ? "All pairs connected. Well done."
+                : status || "Tap a word, then its meaning."}
             </p>
-          </article>
-        ))}
-      </div>
-      <h3>Match the pairs</h3>
-      <p>Choose a word, then its meaning.</p>
-      <div className="ls-matching">
-        <div>
-          {words.map((word, i) => (
-            <button
-              key={i}
-              disabled={matched.includes(i)}
-              aria-pressed={selected === i}
-              onClick={() => setSelected(i)}
-              className={
-                matched.includes(i)
-                  ? "matched"
-                  : selected === i
-                    ? "selected"
-                    : ""
-              }
-            >
-              {word.word}
-              {matched.includes(i) ? " ✓" : ""}
-            </button>
-          ))}
-        </div>
-        <div>
-          {order.map((i) => (
-            <button
-              key={i}
-              disabled={matched.includes(i)}
-              onClick={() => {
-                if (selected === null) {
-                  setStatus("Select a word first.");
-                  return;
-                }
-                if (selected === i) {
-                  setMatched((m) => [...m, i]);
+            {matched.length === words.length && (
+              <button
+                type="button"
+                className="ls-lang-recall-btn"
+                onClick={() => {
+                  setMatched([]);
                   setSelected(null);
-                  setStatus("Correct match.");
-                } else setStatus("Not that meaning. Try again.");
-              }}
-              className={matched.includes(i) ? "matched" : ""}
-            >
-              {words[i].meaning}
-              {matched.includes(i) ? " ✓" : ""}
-            </button>
-          ))}
+                  setStatus("");
+                }}
+              >
+                Practice again
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-      <p role="status">
-        {matched.length === words.length
-          ? "All pairs connected. Well done."
-          : status || `${matched.length} of ${words.length} matched`}
-      </p>
+      )}
+
       {speechError && <p role="alert">{speechError}</p>}
       <p className="ls-footnote">
         Syllable guides are text aids. Pronunciation uses ElevenLabs in{" "}
-        {lesson.config.language}. Sign in to hear each word.
+        {lesson.config.language}.
       </p>
     </div>
   );
@@ -2590,13 +2209,13 @@ export function LessonScene(props: Props) {
     case "algorithms":
       return <Algorithm {...props} />;
     case "geometry":
-      return <Geometry {...props} />;
+      return <GeometryLab {...props} />;
     case "projectile":
-      return <Projectile {...props} />;
+      return <ProjectileLab {...props} />;
     case "music":
       return <Music {...props} />;
     case "breadboard":
-      return <Breadboard {...props} />;
+      return <BreadboardLab {...props} />;
     case "language":
       return <Language {...props} />;
     case "images":

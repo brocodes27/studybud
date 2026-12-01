@@ -26,7 +26,13 @@ import {
   buildLessonAgUIEvents,
   createLessonAgUIInput,
   deriveLessonFollowUpChips,
+  splitNarrationProgress,
 } from "./lessonAgUI.ts";
+import {
+  BreadboardLab,
+  GeometryLab,
+  ProjectileLab,
+} from "./InteractiveLabScenes.tsx";
 import {
   AnimatedCheckSvg,
   AutoAdaptWaveSvg,
@@ -1930,4 +1936,93 @@ test("OnboardingIllustrations render bespoke reactive SVG animations across all 
     assert.ok(!forbiddenPurpleRe.test(css), "Unexpected purple hex in onboarding stylesheets");
     assert.ok(css.includes("prefers-reduced-motion"), "Expected prefers-reduced-motion media query");
   }
+});
+
+test("splitNarrationProgress highlights spoken words progressively without dropping text", () => {
+  const sample = "Compare the first two neighbors carefully before moving onward together.";
+  const initial = splitNarrationProgress(sample, 0, true);
+  assert.ok(initial.spoken.length > 0);
+  assert.ok(initial.upcoming.length > 0);
+  assert.equal(`${initial.spoken} ${initial.upcoming}`, sample);
+  assert.equal(splitNarrationProgress(sample, 0.03, true).spoken, initial.spoken);
+
+  const half = splitNarrationProgress(sample, 0.5, true);
+  assert.ok(half.spoken.split(/\s+/).length >= initial.spoken.split(/\s+/).length);
+  assert.equal(`${half.spoken} ${half.upcoming}`, sample);
+
+  const done = splitNarrationProgress(sample, 1, true);
+  assert.equal(done.spoken, sample);
+  assert.equal(done.upcoming, "");
+
+  const inactive = splitNarrationProgress(sample, 0.25, false);
+  assert.equal(inactive.spoken, sample);
+  assert.equal(inactive.upcoming, "");
+});
+
+test("InteractiveLabScenes and upgraded LessonScene/LessonWorkspace render cleanly without purple tokens", () => {
+  const forbiddenPurpleRe = /#(?:7c6cbe|9c83cd|8b6abc|dcd1ef|9d83c8|8b6caf|b48ce2|af94d1|e2defa)/i;
+
+  const geoLesson = createLesson("geometry");
+  const geoHtml = renderToStaticMarkup(
+    React.createElement(GeometryLab, {
+      lesson: geoLesson,
+      time: 0,
+      onConfigChange: () => {},
+    }),
+  );
+  assert.ok(geoHtml.includes("<svg"));
+  assert.ok(geoHtml.includes("ANGLE SUM"));
+  assert.ok(geoHtml.includes("180°"));
+  assert.ok(geoHtml.includes("ls-geo-handle"));
+  assert.ok(!forbiddenPurpleRe.test(geoHtml));
+
+  const projLesson = createLesson("projectile");
+  const projHtml = renderToStaticMarkup(
+    React.createElement(ProjectileLab, {
+      lesson: projLesson,
+      time: 0,
+      onConfigChange: () => {},
+    }),
+  );
+  assert.ok(projHtml.includes("Launch"));
+  assert.ok(projHtml.includes("Velocity m/s, against time"));
+  assert.ok(projHtml.includes("across"));
+  assert.ok(projHtml.includes("up"));
+  assert.ok(!forbiddenPurpleRe.test(projHtml));
+
+  const bbLesson = createLesson("breadboard");
+  const bbHtml = renderToStaticMarkup(
+    React.createElement(BreadboardLab, {
+      lesson: bbLesson,
+      time: 0,
+      onConfigChange: () => {},
+    }),
+  );
+  assert.ok(bbHtml.includes("30"));
+  assert.ok(bbHtml.includes("5.00"));
+  assert.ok(bbHtml.includes("SUPPLY"));
+  assert.ok(bbHtml.includes("E12"));
+  assert.ok(bbHtml.includes("ls-bb-hole"));
+  assert.ok(!forbiddenPurpleRe.test(bbHtml));
+
+  const checkedFiles = [
+    readFileSync(new URL("./InteractiveLabScenes.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("./LessonScene.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("./LessonWorkspace.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("./scenes.css", import.meta.url), "utf8"),
+    readFileSync(new URL("./lessons.css", import.meta.url), "utf8"),
+    readFileSync(new URL("./workspace-design.css", import.meta.url), "utf8"),
+  ];
+  for (const content of checkedFiles) {
+    assert.ok(!forbiddenPurpleRe.test(content), "Forbidden purple hex remains in lesson UI source");
+  }
+
+  const sceneSrc = checkedFiles[1];
+  const workspaceSrc = checkedFiles[2];
+  assert.ok(sceneSrc.includes("Circle of fifths"));
+  assert.ok(sceneSrc.includes("Study sheet"));
+  assert.ok(sceneSrc.includes("Practice pairs"));
+  assert.ok(sceneSrc.includes("main.py"));
+  assert.ok(workspaceSrc.includes("earlier-steps-toggle"));
+  assert.ok(workspaceSrc.includes("stage-followup-dock"));
 });

@@ -12,7 +12,7 @@
   --bar: #555c60;
   --comparison: #f5d47c;
   --sorted: #4d9e88;
-  --scene-purple: #9d83c8;
+  --scene-purple: #5ab2f6;
   --scene-blue: #6799c6;
   display: flex;
   min-height: 100dvh;
@@ -39,7 +39,7 @@
   --bar: #b4c0ba;
   --comparison: #d6a441;
   --sorted: #559c83;
-  --scene-purple: #8b6caf;
+  --scene-purple: #3567a8;
   --scene-blue: #5c88b2;
   color-scheme: light;
 }
@@ -2645,6 +2645,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .generating-inline-dot,
   .learning-sketch * {
     animation: none !important;
   }
@@ -2666,3 +2667,113 @@
 .pdf-page figcaption a { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--mint); }
 .pdf-page canvas { width: 100%; height: auto; background: white; border-radius: 3px; }
 .pdf-page blockquote { font-size: 16px; line-height: 1.6; white-space: pre-wrap; }
+
+/* Reference Video Lesson Workspace Enhancements */
+.earlier-steps-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  margin: 4px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.earlier-steps-toggle:hover {
+  border-color: var(--mint);
+  color: var(--ink);
+}
+.tutor-transcript > .earlier-step {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.72;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin: 8px -6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.tutor-transcript > .earlier-step:is(:hover, :focus-visible) {
+  background: var(--surface);
+  color: var(--ink);
+}
+.narration-spoken {
+  color: var(--ink);
+}
+.narration-upcoming {
+  color: var(--muted);
+}
+.lesson-artifact.is-compact {
+  padding: 7px 11px;
+  margin-bottom: 10px;
+}
+.lesson-artifact.is-compact strong {
+  font-size: 11.5px;
+}
+.generating-inline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--mint);
+  font-size: 11.5px;
+  margin: 6px 0 10px;
+}
+.generating-inline-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--mint);
+  animation: curve-gen-pulse 1.4s ease-in-out infinite;
+}
+@keyframes curve-gen-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+.stage-instruction-copy {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.stage-instruction-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chat-ui .canvas-instruction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.stage-followup-dock {
+  width: min(100%, 720px);
+  margin: 18px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-ui .stage-followup-dock .followup-composer {
+  position: static;
+  box-shadow: none;
+}
+.chat-ui .lesson-stage .agui-followup-bar {
+  margin: 0;
+  justify-content: center;
+}
