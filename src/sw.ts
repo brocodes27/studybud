@@ -3,7 +3,7 @@
 import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import { clientsClaim } from 'workbox-core';
 import { registerRoute, setCatchHandler } from 'workbox-routing';
-import { NetworkFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
+import { NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { ExpirationPlugin } from 'workbox-expiration';
 
@@ -14,18 +14,11 @@ clientsClaim();
 
 cleanupOutdatedCaches();
 
-// Fetch the current app shell on navigation; retain a shell for offline use.
+// Use the precached shell as the only offline HTML fallback so its asset
+// hashes match the worker's build.
 registerRoute(
   ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && !url.pathname.startsWith('/api/'),
-  new NetworkFirst({
-    cacheName: 'app-pages',
-    networkTimeoutSeconds: 4,
-    fetchOptions: { cache: 'no-store' },
-    plugins: [
-      new CacheableResponsePlugin({ statuses: [200] }),
-      new ExpirationPlugin({ maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 7 }),
-    ],
-  }),
+  new NetworkOnly(),
 );
 
 // Precache build assets injected by Workbox at build time.
@@ -38,7 +31,7 @@ registerRoute(
   new NetworkOnly(),
 );
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.delete('api-cache'));
+  event.waitUntil(Promise.all([caches.delete('api-cache'), caches.delete('app-pages')]));
 });
 
 // Videos: always network-only (avoid range/caching issues).
@@ -57,9 +50,15 @@ registerRoute(
 );
 
 // Offline fallback for navigations.
-setCatchHandler(async ({ request }) => {
-  if (request.mode === 'navigate') {
-    return (await matchPrecache('/index.html')) ?? new Response('Curve is offline. Reconnect and reload to continue.', { status: 503 });
+setCatchHandler(async ({ request, url }) => {
+  if (request.mode === 'navigate' && url.origin === self.location.origin && !url.pathname.startsWith('/api/')) {
+    try {
+      const shell = await matchPrecache('/index.html');
+      if (shell) return shell;
+    } catch {
+      // Cache Storage can be unavailable even when the worker is active.
+    }
+    return new Response('Curve is offline. Reconnect and reload to continue.', { status: 503 });
   }
   return Response.error();
 });
