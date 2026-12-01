@@ -43,14 +43,16 @@ export function OnboardingForm({
   initial = empty,
   onSave,
   demo = false,
+  paid = false,
 }: {
   initial?: StudyPreferences;
   onSave: (value: StudyPreferences) => Promise<void>;
   demo?: boolean;
+  paid?: boolean;
 }) {
   return (
     <Suspense fallback={<div className="learn loading-state" role="status">Loading study setup…</div>}>
-      <GuidedSemesterSetup initial={initial} onSave={onSave} demo={demo} />
+      <GuidedSemesterSetup initial={initial} onSave={onSave} demo={demo} paid={paid} />
     </Suspense>
   );
 }
@@ -63,7 +65,7 @@ export function PlanSelection({
   demo = false,
   onEdit,
 }: {
-  preferences?: StudyPreferences;
+  preferences?: StudyPreferences | null;
   onEdit?: () => void;
   paid?: boolean;
   onCheck?: () => Promise<void>;
@@ -350,6 +352,7 @@ export function LearningEntry({ children }: { children: ReactNode }) {
     return (
       <OnboardingForm
         initial={state.preferences || empty}
+        paid={state.paid}
         onSave={async (value) => {
           const { error } = await supabase
             .from("curve_study_preferences")
@@ -364,8 +367,6 @@ export function LearningEntry({ children }: { children: ReactNode }) {
         }}
       />
     );
-  if (!state.preferences?.completed)
-    return <Navigate to="/onboarding" replace />;
   if (pathname === "/subscription" || pathname === "/pricing")
     return (
       <PlanSelection
@@ -375,6 +376,8 @@ export function LearningEntry({ children }: { children: ReactNode }) {
         checking={checking}
       />
     );
+  if (!state.preferences?.completed)
+    return <Navigate to="/onboarding" replace />;
   if (!state.paid) return (
     <Suspense fallback={<div className="learn loading-state" role="status">Loading your study preview…</div>}>
       <FreeStudyPreview preferences={state.preferences} />

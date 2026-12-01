@@ -78,14 +78,9 @@
   letter-spacing: -1.3px;
 }
 .learn-mark {
-  width: 36px;
-  height: 39px;
-  display: inline-grid;
-  place-items: center;
-  background: var(--learn-ink);
-  border-radius: 9px 9px 13px 13px;
-  color: white;
-  transform: rotate(-5deg);
+  display: block;
+  flex: none;
+  object-fit: contain;
 }
 .beta-tag {
   margin-left: 4px;
@@ -630,11 +625,7 @@
 }
 .preview-top .learn-mark {
   width: 27px;
-  height: 30px;
-  border-radius: 6px 6px 8px 8px;
-}
-.preview-top .learn-mark svg {
-  width: 20px;
+  height: 27px;
 }
 .preview-top nav {
   background: white;
@@ -4265,3 +4256,15 @@
   margin-left: auto;
   text-decoration: underline;
 }
+
+/* Account entry follows the same direct conversation flow as the main app. */
+.chat-auth { display: grid; place-items: center; min-height: 100dvh; background: #15191a; color: #e7e9e7; padding: 28px; }
+.chat-auth .auth-story { display: none; }
+.chat-auth .auth-form { width: 100%; max-width: 400px; padding: 20px 0; margin: 0; }
+.chat-auth :is(h2, label, .back-link, .auth-switch, small) { color: #e7e9e7; }
+.chat-auth .auth-form > p { color: #8b9293; }
+.chat-auth input { background: #202628; color: #e7e9e7; border-color: #39413e; }
+.chat-auth .learn-button.subtle { background: #202628; color: #e7e9e7; border-color: #39413e; }
+.chat-auth .learn-button.dark { background: #e7e9e7; color: #15191a; }
+.chat-auth .auth-form h2 { font-size: 30px; }
+.chat-auth .back-link { margin-bottom: 34px; }

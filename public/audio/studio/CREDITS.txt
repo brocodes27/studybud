@@ -1,0 +1,10 @@
+Real Audio Sample Credits — Curve Studio
+
+Piano Samples (public/audio/studio/piano/*.mp3)
+- Source: Salamander Grand Piano V3 (Yamaha C5), distributed via Tonejs/audio (salamander subset C2..C6)
+- Recorded by: Alexander Holm
+- License: Creative Commons Attribution 3.0 (CC BY 3.0) https://creativecommons.org/licenses/by/3.0/
+
+Acoustic Drum Kit Samples (public/audio/studio/drums/*.mp3)
+- Source: acoustic-kit (kick, snare, hihat, tom1) from cwilso/web-audio-samples, distributed via Tonejs/audio
+- Upstream repo: https://github.com/Tonejs/audio & https://github.com/cwilso/web-audio-samples

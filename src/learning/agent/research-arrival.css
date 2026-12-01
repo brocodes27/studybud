@@ -2,7 +2,6 @@
 .research-agent-intro { align-self: center; min-width: 0; }
 .research-agent-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 30px; }
 .research-agent-avatar { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 17px; background: var(--learn-lavender); box-shadow: 0 4px 14px #7770ba12; }
-.research-agent-avatar .learn-mark { background: transparent; color: var(--learn-ink); }
 .research-agent-identity > div { display: flex; flex-direction: column; line-height: 1.5; }
 .research-agent-identity strong { font-size: 14px; font-weight: 600; }
 .research-agent-identity > div > span { font-size: 10px; color: var(--learn-muted); }

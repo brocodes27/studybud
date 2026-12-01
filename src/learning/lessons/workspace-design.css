@@ -1,0 +1,389 @@
+/* Hallmark · shape: app screen · genre: atmospheric · theme: Curve · redesign: refinement · signature: animated learning sketch · v2.0.0 */
+/* Hallmark · critique: bring the animated sketch and composer into a single column. */
+
+:root {
+  --curve-font: Inter, system-ui, sans-serif;
+  --curve-page: #141918;
+  --curve-panel: #1a211f;
+  --curve-rail: #111715;
+  --curve-edge: #35443f;
+  --curve-text: #edf3ef;
+  --curve-muted: #a2b3ac;
+  --curve-brand: #61e4be;
+  --curve-brand-ink: #112c26;
+  --curve-radius: 16px;
+  --curve-day-muted: #54665c;
+  --curve-day-edge: #ccd9d1;
+  --curve-day-brand: #1f7058;
+  --curve-day-on-brand: #fff;
+}
+
+html:has(.chat-ui, .chat-auth),
+body:has(.chat-ui, .chat-auth) {
+  overflow-x: clip;
+}
+
+.chat-ui {
+  --ink: var(--curve-text);
+  --muted: var(--curve-muted);
+  --paper: var(--curve-page);
+  --surface: var(--curve-panel);
+  --line: var(--curve-edge);
+  --canvas: var(--curve-rail);
+  font-family: var(--curve-font);
+}
+
+.chat-ui.reference-light {
+  --muted: var(--curve-day-muted);
+  --line: var(--curve-day-edge);
+  --mint: var(--curve-day-brand);
+  --mint-ink: var(--curve-day-on-brand);
+}
+
+.chat-ui ::selection,
+.chat-auth ::selection {
+  background: var(--curve-brand);
+  color: var(--curve-brand-ink);
+}
+
+.chat-ui .lesson-header {
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-ui .header-home {
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.chat-ui .header-model {
+  border: 0;
+  padding-inline: 8px;
+}
+
+.chat-ui .lesson-sidebar .lesson-new {
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 8px;
+}
+
+.chat-ui .lesson-sidebar .lesson-new:hover {
+  border-color: var(--mint);
+}
+
+.chat-ui .lesson-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: safe center;
+  justify-items: center;
+  width: 100%;
+  max-width: 760px;
+  padding: 56px clamp(24px, 5vw, 76px);
+  margin: 0 auto;
+  text-align: left;
+  overflow-y: auto;
+}
+
+.lesson-start {
+  min-width: 0;
+  width: min(100%, 38rem);
+}
+
+.lesson-start .learning-sketch {
+  display: block;
+  width: 9.5rem;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.chat-ui .lesson-home h1 {
+  max-width: 13ch;
+  margin: 0;
+  font-family: var(--curve-font) !important;
+  font-size: 3.5rem !important;
+  font-weight: 600 !important;
+  line-height: 1.07 !important;
+  letter-spacing: -.04em !important;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.lesson-start-description {
+  max-width: 42ch;
+  margin: 16px 0 28px;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.chat-ui .hero-composer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--curve-radius);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.chat-ui .hero-composer::before,
+.chat-ui .hero-composer::after {
+  content: none;
+}
+
+.chat-ui .hero-composer:focus-within,
+.chat-ui .followup-composer:focus-within {
+  border-color: var(--mint);
+  box-shadow: none;
+}
+
+.chat-ui .hero-composer textarea {
+  min-height: 60px;
+  height: 60px;
+  padding: 4px;
+  border-radius: 4px;
+  font-size: 1rem;
+  caret-color: var(--mint);
+}
+
+.chat-ui :is(.hero-composer, .followup-composer) textarea::placeholder {
+  color: var(--muted);
+}
+
+.chat-ui :is(.hero-composer, .followup-composer) textarea:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+
+.chat-ui .hero-composer .composer-actions {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chat-ui .hero-composer .attach-pdf,
+.chat-ui .theme-switch {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.chat-ui .hero-composer .send-button,
+.chat-ui .followup-composer .send-button {
+  background: var(--mint);
+  color: var(--mint-ink) !important;
+  border-radius: 8px;
+}
+
+.chat-ui .hero-composer .send-button {
+  display: flex;
+  width: auto;
+  min-height: 44px;
+  gap: 8px;
+  padding: 0 16px;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.chat-ui :is(.hero-composer, .followup-composer) .send-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mint) 88%, var(--ink));
+}
+
+.chat-ui :is(.hero-composer, .followup-composer) .send-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.chat-ui :is(.hero-composer, .followup-composer) .send-button:disabled {
+  background: var(--raised);
+  color: var(--muted) !important;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.chat-ui .lesson-start .free-lesson-note {
+  margin: 16px 0 0;
+  text-underline-offset: 3px;
+}
+
+.chat-ui .lesson-start .tutor-mode {
+  width: fit-content;
+  margin: 8px 0 0;
+  font-size: .8125rem;
+}
+
+.chat-ui .tutor-mode .icon-button {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.chat-ui .lesson-message.user p {
+  border: 1px solid var(--line);
+  border-radius: var(--curve-radius);
+  padding: 12px 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .875rem;
+}
+
+.chat-ui .tutor-transcript > p,
+.chat-ui .lesson-message.assistant > p {
+  font-size: .9375rem;
+}
+
+.chat-ui .followup-composer {
+  border-color: var(--line);
+  border-radius: var(--curve-radius);
+}
+
+.chat-ui .lesson-stage.is-generating {
+  background-image: none;
+}
+
+.chat-ui :is(.tree-title h1, .billing-intro h1) {
+  font-family: var(--curve-font);
+  font-weight: 600;
+  letter-spacing: -.04em;
+  overflow-wrap: break-word;
+}
+
+.chat-ui .billing-primary {
+  border-radius: 8px;
+}
+
+.learn.chat-auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+  background: var(--curve-page);
+  color: var(--curve-text);
+}
+
+.learn.chat-auth .auth-story {
+  display: flex;
+  align-self: stretch;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 48px;
+  width: 100%;
+  padding: clamp(28px, 5vw, 80px);
+  background: var(--curve-panel);
+  border: 1px solid var(--curve-edge);
+  border-radius: var(--curve-radius);
+}
+
+.learn.chat-auth .auth-story > div {
+  margin-block: auto;
+}
+
+.learn.chat-auth .auth-story h1 {
+  font-family: var(--curve-font);
+  font-size: 3.5rem;
+  line-height: 1.07;
+  letter-spacing: -.04em;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.learn.chat-auth .auth-story p,
+.learn.chat-auth .auth-form > p {
+  color: var(--curve-muted);
+}
+
+.learn.chat-auth .auth-form {
+  width: min(100%, 25rem);
+  padding: 16px;
+}
+
+.learn.chat-auth input,
+.learn.chat-auth .learn-button.subtle {
+  border-color: var(--curve-edge);
+  background: var(--curve-panel);
+  color: var(--curve-text);
+}
+
+.chat-auth :is(button, a, input):focus-visible {
+  outline: 2px solid var(--curve-brand);
+  outline-offset: 3px;
+}
+
+.learn.chat-auth .learn-button.dark {
+  background: var(--curve-brand);
+  color: var(--curve-brand-ink);
+}
+
+@media (max-width: 1199px) {
+  .chat-ui .lesson-home h1 {
+    font-size: 3rem !important;
+  }
+}
+
+@media (max-width: 980px) {
+  .chat-ui .lesson-home {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    max-width: 680px;
+  }
+
+  .lesson-start {
+    max-width: none;
+  }
+
+  .chat-ui .lesson-home h1 {
+    max-width: 16ch;
+  }
+}
+
+@media (max-width: 760px) {
+  .chat-ui .lesson-home {
+    display: block;
+    padding: 40px 20px 32px;
+  }
+
+  .lesson-start .learning-sketch {
+    width: 6.5rem;
+    margin-bottom: 12px;
+  }
+
+  .chat-ui .lesson-home h1 {
+    font-size: 2.5rem !important;
+  }
+
+  .lesson-start-description {
+    margin-bottom: 20px;
+  }
+
+  .chat-ui .header-tools > .theme-switch {
+    display: inline-grid;
+    min-width: 36px;
+  }
+
+  .chat-ui .header-tools:has(.canvas-toggle) > .theme-switch {
+    display: none;
+  }
+
+  .learn.chat-auth {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px;
+  }
+
+  .learn.chat-auth .auth-story {
+    display: none;
+  }
+
+  .learn.chat-auth .auth-form {
+    padding-inline: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-ui *,
+  .chat-auth * {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

@@ -151,3 +151,7 @@ Don't:
 - Display fake users, testimonials, or achievements.
 - Place light text on pastel surfaces.
 - Hide loading failures or erase student drafts.
+
+## Visual lesson workspace
+
+The default visual lesson workspace now follows the dark video reference studied in [reference-video-ui-study.md](reference-video-ui-study.md). Its active tokens are scoped to `.lesson-app` in `src/learning/lessons/lessons.css`: charcoal `#15191a`, text `#e7e9e7`, mint `#61e4be`, muted borders `#2a3032`, a serif home heading and compact sans-serif lesson controls. A light theme is available through the header toggle. The earlier tokens above continue to describe the previous workspace and other legacy surfaces.

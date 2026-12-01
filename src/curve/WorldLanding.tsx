@@ -128,7 +128,7 @@ export function WorldLanding() {
         /* Brand mark: engine ships a plain gradient blob; swap in the Curve logo. */
         .sw-root .sw-brand__mark {
           width: 28px; height: 28px; border-radius: 9px;
-          background: url('/world/curve-mark.svg') center / contain no-repeat;
+          background: url('/curve-logo.svg') center / contain no-repeat;
           box-shadow: 0 6px 14px color-mix(in srgb, var(--sw-accent) 35%, transparent);
         }
         /* Engine buttons default to ink-on-white; ink IS white in this theme. */

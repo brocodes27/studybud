@@ -1,3 +1,4 @@
+import { authDestination } from "../lib/authDestination";
 import { useEffect, useState, createContext, useContext, ReactNode, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import { User, Session } from '@supabase/supabase-js';
@@ -27,7 +28,7 @@ export interface AuthContextType {
   signIn: (email: string, password: string) => Promise<any>;
   signUp: (email: string, password: string, meta: any) => Promise<any>;
   signOut: () => Promise<any>;
-  signInWithGoogle: () => Promise<any>;
+  signInWithGoogle: (next?: string | null) => Promise<any>;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -351,11 +352,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return await supabase.auth.signOut();
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (next?: string | null) => {
     return await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin,
+        redirectTo: new URL(authDestination(next), window.location.origin).href,
         queryParams: {
           access_type: 'offline',
           prompt: 'consent',

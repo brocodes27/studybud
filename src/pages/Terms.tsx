@@ -14,7 +14,7 @@ export default function Terms() {
           </div>
           <h1 className="text-3xl font-extrabold text-[#0A192F] tracking-tight">Terms of Service</h1>
         </div>
-        <p className="text-[#64748B] text-sm mb-8">Last updated: April 26, 2026</p>
+        <p className="text-[#64748B] text-sm mb-8">Last updated November 20, 2026</p>
         <div className="space-y-8 text-[#0A192F]/80 leading-relaxed text-sm">
           <section>
             <h2 className="text-lg font-bold text-[#0A192F] mb-2">1. Acceptance</h2>
@@ -30,7 +30,7 @@ export default function Terms() {
           </section>
           <section>
             <h2 className="text-lg font-bold text-[#0A192F] mb-2">4. Subscriptions</h2>
-            <p>Premium requires paid subscription via Dodo/PayPal/Razorpay. Auto-renews unless cancelled. Refunds within 7 days.</p>
+            <p>Each account can create one lecture for free. After that, eligible learners can start a seven-day trial by adding a card through Dodo Payments. At the end of the trial, Dodo charges the selected monthly or four-month price plus applicable taxes and renews at that interval until cancelled. Cancel through Manage plan before the trial ends to avoid the first charge. Earlier one-time passes expire on their original dates. Refunds within 7 days.</p>
           </section>
           <section>
             <h2 className="text-lg font-bold text-[#0A192F] mb-2">5. Acceptable Use</h2>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 import { confirmMaterial, fetchLibrary, fetchMaterial } from '../api';
 import type { Material } from '../model';
 import { SetupFrame, type StudyPreferences } from '../Onboarding';
@@ -11,11 +12,12 @@ import { MaterialFirstSetup } from './MaterialJourney';
 import './dashboard.css';
 import './free-preview.css';
 
-export function GuidedSemesterSetup({ initial, onSave, demo = false }: {
-  initial: StudyPreferences; onSave: (preferences: StudyPreferences) => Promise<void>; demo?: boolean;
+export function GuidedSemesterSetup({ initial, onSave, demo = false, paid }: {
+  initial: StudyPreferences; onSave: (preferences: StudyPreferences) => Promise<void>; demo?: boolean; paid: boolean;
 }) {
   const { user } = useAuth();
   const [materials, setMaterials] = useState<Material[]>([]);
+  const [claimed, setClaimed] = useState<boolean | null>(null);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -25,11 +27,20 @@ export function GuidedSemesterSetup({ initial, onSave, demo = false }: {
   useEffect(() => {
     if (demo || !user) return;
     let cancelled = false;
-    fetchLibrary(user.id).then(library => { if (!cancelled) setMaterials(library.materials); })
-      .catch(() => { if (!cancelled) setError('Your materials could not load. You can upload again or set up your topics manually.'); })
+    Promise.all([
+      fetchLibrary(user.id),
+      supabase.from('curve_free_syllabus_uploads').select('material_id').eq('user_id', user.id).maybeSingle(),
+    ]).then(([library, claim]) => {
+      if (cancelled) return;
+      setMaterials(library.materials);
+      if (claim.error) throw claim.error;
+      setClaimed(!!claim.data);
+    })
+      .catch(() => { if (!cancelled) setError('Your materials or upload allowance could not load. You can set up your topics manually.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [demo, user?.id]);
+  const openUpload = !demo && user && (paid || claimed === false) ? () => setUploading(true) : undefined;
   async function savePlan(semesterPlan: SemesterPlan, studyPlan: StudyPlan) {
     setBusy(true);
     try {
@@ -44,14 +55,15 @@ export function GuidedSemesterSetup({ initial, onSave, demo = false }: {
   return <SetupFrame step={0} demo={demo}>
     <div className="guided-semester-setup">
       {error && <p role="alert">{error}</p>}
+      {!paid && claimed && materials.length === 0 && <p>Your free syllabus upload has been used. You can still set up your topics manually.</p>}
       {loading ? <p role="status">Preparing your course materials…</p> : manual ? <>
         {!initialPlan && <button className="learn-button subtle" onClick={() => setManual(false)}><ArrowLeft size={16} /> Start with my material</button>}
         <SemesterIntake materials={materials} initialCourses={initial.courses} initialPlan={initialPlan}
           initialDailyMinutes={initial.daily_minutes} busy={busy}
-          onUploadSyllabusClick={!demo && user ? () => setUploading(true) : undefined}
+          onUploadSyllabusClick={openUpload}
           onSavePlan={savePlan} />
       </> : <MaterialFirstSetup materials={materials} initialDailyMinutes={initial.daily_minutes} busy={busy}
-        onUploadClick={!demo && user ? () => setUploading(true) : undefined}
+        onUploadClick={openUpload}
         onManualSetup={() => setManual(true)} onSavePlan={savePlan}
         onLoadMaterial={async material => user ? fetchMaterial(material.id, user.id) : material}
         onConfirmMaterial={async material => {
@@ -60,8 +72,12 @@ export function GuidedSemesterSetup({ initial, onSave, demo = false }: {
           setMaterials(current => current.map(item => item.id === saved.id ? saved : item));
         }} />}
     </div>
-    {uploading && <MaterialUpload onClose={() => setUploading(false)} onSaved={material => {
+    {uploading && <MaterialUpload singleUpload={!paid} onClose={() => setUploading(false)} onSaved={material => {
       setMaterials(current => [material, ...current.filter(item => item.id !== material.id)]); setUploading(false); setError('');
+      if (!paid) {
+        setClaimed(true);
+        return;
+      }
       if (user) {
         setLoading(true);
         fetchLibrary(user.id).then(library => setMaterials(library.materials.map(item => item.id === material.id ? material : item)))

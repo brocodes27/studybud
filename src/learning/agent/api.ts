@@ -187,8 +187,8 @@ export async function transcribeVoiceAudio(audio: Blob, signal?: AbortSignal): P
   return data.text;
 }
 
-export async function requestVoiceSpeech(text: string, signal?: AbortSignal): Promise<ArrayBuffer> {
-  const response = await voiceRequest('speak', JSON.stringify({text}), signal);
+export async function requestVoiceSpeech(text: string, signal?: AbortSignal, languageCode?: string): Promise<ArrayBuffer> {
+  const response = await voiceRequest('speak', JSON.stringify({text,...(languageCode?{languageCode}:{})}), signal);
   if (!response.headers.get('Content-Type')?.startsWith('audio/')) throw new Error('Could not play the spoken reply.');
   return response.arrayBuffer();
 }

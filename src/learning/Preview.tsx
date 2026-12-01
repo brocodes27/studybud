@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
+import { CurveBrandMark } from "../components/CurveBrandMark";
 import {
   ArrowLeft,
   ArrowRight,
@@ -161,18 +162,7 @@ const tabs = ["Dashboard", "Courses", "Progress"] as const;
 type DemoTab = (typeof tabs)[number];
 
 export function CurveMark() {
-  return (
-    <span className="learn-mark" aria-hidden="true">
-      <svg width="24" height="25" viewBox="0 0 24 25" fill="none">
-        <path d="M4 4H20V20H4V4Z" stroke="currentColor" strokeWidth="2.3" />
-        <path
-          d="M8 8V16H16V8M4 4L8 8M20 4L16 8"
-          stroke="currentColor"
-          strokeWidth="2.3"
-        />
-      </svg>
-    </span>
-  );
+  return <CurveBrandMark className="learn-mark" size={36} />;
 }
 
 export function ProductPreview({ compact = false }: { compact?: boolean }) {

@@ -1,0 +1,66 @@
+{
+  "recordedAt": "2026-11-17T23:16:54.582Z",
+  "mode": "local deterministic benchmark",
+  "iterations": 100,
+  "providerCalls": 0,
+  "billingCost": null,
+  "latencySlo": "Requires a provider-backed run; local timings exclude queue/network/audio generation",
+  "rows": [
+    {
+      "engine": "algorithms",
+      "meanCompileValidateAnd300SeeksMs": 0.04609417000000007,
+      "documentBytes": 2050,
+      "beats": 5,
+      "narrationCharacters": 376,
+      "speechRequestsWithoutCache": 5
+    },
+    {
+      "engine": "geometry",
+      "meanCompileValidateAnd300SeeksMs": 0.021900420000000052,
+      "documentBytes": 2104,
+      "beats": 5,
+      "narrationCharacters": 501,
+      "speechRequestsWithoutCache": 5
+    },
+    {
+      "engine": "projectile",
+      "meanCompileValidateAnd300SeeksMs": 0.02184375000000003,
+      "documentBytes": 1953,
+      "beats": 4,
+      "narrationCharacters": 324,
+      "speechRequestsWithoutCache": 4
+    },
+    {
+      "engine": "music",
+      "meanCompileValidateAnd300SeeksMs": 0.02946458000000007,
+      "documentBytes": 1867,
+      "beats": 4,
+      "narrationCharacters": 355,
+      "speechRequestsWithoutCache": 4
+    },
+    {
+      "engine": "breadboard",
+      "meanCompileValidateAnd300SeeksMs": 0.019007920000000098,
+      "documentBytes": 2059,
+      "beats": 4,
+      "narrationCharacters": 480,
+      "speechRequestsWithoutCache": 4
+    },
+    {
+      "engine": "language",
+      "meanCompileValidateAnd300SeeksMs": 0.0183912500000001,
+      "documentBytes": 1939,
+      "beats": 4,
+      "narrationCharacters": 353,
+      "speechRequestsWithoutCache": 4
+    },
+    {
+      "engine": "images",
+      "meanCompileValidateAnd300SeeksMs": 0.017185419999999993,
+      "documentBytes": 1923,
+      "beats": 3,
+      "narrationCharacters": 399,
+      "speechRequestsWithoutCache": 3
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+.ls-motion-frame {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.ls-motion-reference {
+  margin-top: 12px;
+  font-size: .875rem;
+}
+
+.ls-motion-reference summary {
+  cursor: pointer;
+}
+
+.ls-motion-reference figure {
+  margin: 12px 0 0;
+}
+
+.ls-motion-reference img {
+  display: block;
+  max-width: 100%;
+  max-height: 280px;
+  border-radius: 8px;
+}
+
+.ls-motion-reference figcaption span {
+  display: block;
+  color: var(--muted);
+}
+
+.ls-motion-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-block: 12px;
+}
+
+.ls-motion-download > span {
+  font-size: .8125rem;
+  color: var(--muted);
+}

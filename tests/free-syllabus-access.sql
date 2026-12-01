@@ -5,10 +5,12 @@ values('00000000-0000-4000-8000-000000000091','free-syllabus@example.test','{}')
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000091',true);
 set local role authenticated;
 do $$
-declare first_id uuid := gen_random_uuid(); second_id uuid := gen_random_uuid();
+declare first_id uuid := gen_random_uuid(); second_id uuid := gen_random_uuid(); returned_id uuid;
 begin
   insert into public.materials(id,owner_user_id,visibility,material_type,title,metadata)
-  values(first_id,auth.uid(),'private','upload','Free syllabus','{"workspace":"curve","course":"Mathematics","topics":[]}');
+  values(first_id,auth.uid(),'private','upload','Free syllabus','{"workspace":"curve","course":"Mathematics","topics":[]}')
+  returning id into returned_id;
+  if returned_id is distinct from first_id then raise exception 'Free upload did not return its saved row'; end if;
   if not exists(select 1 from public.materials where id = first_id) then raise exception 'Free upload is unreadable'; end if;
   perform public.reserve_material_analysis(first_id);
   begin

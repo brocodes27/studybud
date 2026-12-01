@@ -1,0 +1,30 @@
+.billing-crumb {color:var(--muted);font-size:13px}
+.lecture-billing {flex:1;min-height:0;overflow:auto;padding:clamp(36px,8vh,90px) 24px 54px}
+.billing-content {max-width:650px;margin:auto}
+.billing-intro {margin-bottom:30px}
+.billing-intro h1 {font:500 clamp(35px,4vw,50px)/1.1 Georgia,serif;letter-spacing:-.045em;margin:0 0 12px}
+.billing-intro p,.billing-checkout p,.billing-membership p,.billing-cadence {color:var(--muted)}
+.billing-options {border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.billing-options label,.billing-membership {border-radius:16px;border:1px solid var(--line);background:var(--surface);padding:22px}
+.billing-options label {cursor:pointer;display:flex;flex-direction:column;position:relative}
+.billing-options label.chosen {border-color:var(--mint);background:color-mix(in srgb,var(--surface) 96%,var(--mint))}
+.billing-options label:focus-within {outline:2px solid var(--mint);outline-offset:3px}
+.billing-options input {position:absolute;opacity:0;width:1px;height:1px}
+.billing-plan-label,.billing-actions {display:flex;align-items:center;gap:14px}
+.billing-plan-label {font-weight:600;justify-content:space-between}
+.billing-radio {width:18px;height:18px;border:1px solid var(--muted);border-radius:50%;display:grid;place-items:center}
+.chosen .billing-radio {color:var(--mint-ink);background:var(--mint);border-color:var(--mint)}
+.billing-options strong {font-size:clamp(28px,3vw,40px);font-weight:500;line-height:1.2;letter-spacing:-.045em;margin:22px 0 4px;font-variant-numeric:tabular-nums}
+.billing-cadence,.billing-checkout p {font-size:13px}
+.billing-features {list-style:none;display:grid;gap:12px;padding:22px 0;margin:6px 0 22px;border-bottom:1px solid var(--line)}
+.billing-features li,.billing-primary {display:flex;align-items:center;gap:12px}
+.billing-features svg,.billing-membership>svg {color:var(--mint);width:18px;flex:none}
+.lesson-app .billing-primary {display:inline-flex;background:var(--mint);color:var(--mint-ink);border:0;border-radius:24px;padding:10px 19px;font-weight:600}
+.billing-checkout p {margin:12px 0;max-width:550px}
+.lesson-app .billing-link {border:0;background:none;color:var(--mint);padding:0;text-decoration:underline;text-underline-offset:3px}
+.billing-membership h2 {font-size:23px;margin:12px 0 4px}
+.billing-actions {margin-top:20px;flex-wrap:wrap}
+.billing-error {margin-top:16px}
+@media(max-width:530px){.lecture-billing{padding:35px 16px}.billing-options{gap:8px}.billing-options label{padding:14px 12px}.billing-cadence{font-size:12px}.billing-intro{margin-bottom:22px}}
+
+.lesson-app .free-lesson-note {display:block;width:fit-content;margin:12px auto;color:var(--muted);font-size:12px}.lesson-app .free-lesson-note:hover {color:var(--mint);text-decoration:underline}

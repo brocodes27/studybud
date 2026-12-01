@@ -1,9 +1,9 @@
 /// <reference lib="webworker" />
 
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import { clientsClaim } from 'workbox-core';
 import { registerRoute, setCatchHandler } from 'workbox-routing';
-import { NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
+import { NetworkFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { ExpirationPlugin } from 'workbox-expiration';
 
@@ -13,6 +13,20 @@ self.skipWaiting();
 clientsClaim();
 
 cleanupOutdatedCaches();
+
+// Fetch the current app shell on navigation; retain a shell for offline use.
+registerRoute(
+  ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && !url.pathname.startsWith('/api/'),
+  new NetworkFirst({
+    cacheName: 'app-pages',
+    networkTimeoutSeconds: 4,
+    fetchOptions: { cache: 'no-store' },
+    plugins: [
+      new CacheableResponsePlugin({ statuses: [200] }),
+      new ExpirationPlugin({ maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 7 }),
+    ],
+  }),
+);
 
 // Precache build assets injected by Workbox at build time.
 precacheAndRoute(self.__WB_MANIFEST);
@@ -45,7 +59,7 @@ registerRoute(
 // Offline fallback for navigations.
 setCatchHandler(async ({ request }) => {
   if (request.mode === 'navigate') {
-    return (await caches.match('/index.html')) ?? Response.error();
+    return (await matchPrecache('/index.html')) ?? new Response('Curve is offline. Reconnect and reload to continue.', { status: 503 });
   }
   return Response.error();
 });

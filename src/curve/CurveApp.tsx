@@ -1,18 +1,46 @@
 import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 
-import { lazy } from 'react';
+import { lazy } from "react";
 
-const AddCourse = lazy(() => import("./AddCourse").then(m => ({ default: m.AddCourse })));
-const CourseDetail = lazy(() => import("./CourseDetail").then(m => ({ default: m.CourseDetail })));
-const CourseTracker = lazy(() => import("./CourseTracker").then(m => ({ default: m.CourseTracker })));
-const LearningWorkspace = lazy(() => import("../learning/Workspace").then(m => ({ default: m.LearningWorkspace })));
-const MaterialStudy = lazy(() => import("../learning/Workspace").then(m => ({ default: m.MaterialStudy })));
-const WorkspaceSettings = lazy(() => import("../learning/Workspace").then(m => ({ default: m.WorkspaceSettings })));
-const AgentWorkspace = lazy(() => import("../learning/agent/AgentWorkspace").then(m => ({ default: m.AgentWorkspace })));
-const StageMap = lazy(() => import("./StageMap").then(m => ({ default: m.StageMap })));
-const StageSession = lazy(() => import("./StageSession").then(m => ({ default: m.StageSession })));
-const StudySession = lazy(() => import("./StudySession").then(m => ({ default: m.StudySession })));
+const VisualLessons = lazy(() => import("../learning/lessons/LessonWorkspace"));
+const AddCourse = lazy(() =>
+  import("./AddCourse").then((m) => ({ default: m.AddCourse })),
+);
+const CourseDetail = lazy(() =>
+  import("./CourseDetail").then((m) => ({ default: m.CourseDetail })),
+);
+const CourseTracker = lazy(() =>
+  import("./CourseTracker").then((m) => ({ default: m.CourseTracker })),
+);
+const LearningWorkspace = lazy(() =>
+  import("../learning/Workspace").then((m) => ({
+    default: m.LearningWorkspace,
+  })),
+);
+const MaterialStudy = lazy(() =>
+  import("../learning/Workspace").then((m) => ({ default: m.MaterialStudy })),
+);
+const WorkspaceSettings = lazy(() =>
+  import("../learning/Workspace").then((m) => ({
+    default: m.WorkspaceSettings,
+  })),
+);
+const AgentWorkspace = lazy(() =>
+  import("../learning/agent/AgentWorkspace").then((m) => ({
+    default: m.AgentWorkspace,
+  })),
+);
+const StageMap = lazy(() =>
+  import("./StageMap").then((m) => ({ default: m.StageMap })),
+);
+const StageSession = lazy(() =>
+  import("./StageSession").then((m) => ({ default: m.StageSession })),
+);
+const StudySession = lazy(() =>
+  import("./StudySession").then((m) => ({ default: m.StudySession })),
+);
 import "./curve.css";
+import { flags } from "../lib/featureFlags";
 
 /**
  * The signed-in Curve product. Mounted at the application root for consumer
@@ -26,8 +54,17 @@ export function CurveApp() {
     <Routes>
       <Route
         path="/"
-        element={classic ? <LearningWorkspace /> : <AgentWorkspace />}
+        element={
+          classic ? (
+            <LearningWorkspace />
+          ) : flags.visualLessons ? (
+            <VisualLessons />
+          ) : (
+            <AgentWorkspace />
+          )
+        }
       />
+      <Route path="/lessons" element={<VisualLessons />} />
       <Route path="/workspace" element={<AgentWorkspace />} />
       <Route path="/classic" element={<LearningWorkspace />} />
       <Route path="/preview" element={<LearningWorkspace />} />

@@ -5,6 +5,8 @@ import { useAuth } from "../contexts/AuthContext";
 import { CurveMark } from "./Preview";
 import "./learning.css";
 
+import "./lessons/workspace-design.css";
+
 export function LearningAuth() {
   const [params, setParams] = useSearchParams();
   const signup = params.get("mode") === "signup";
@@ -21,6 +23,15 @@ export function LearningAuth() {
     setError("");
     setMessage("");
     try {
+      let hasDraft = false;
+      try {
+        hasDraft = Boolean(sessionStorage.getItem("curve.chatDraft")?.trim());
+      } catch {
+        hasDraft = false;
+      }
+      if (signup && !params.get("next") && !hasDraft) {
+        setParams({ mode: "signup", next: "/onboarding" }, { replace: true });
+      }
       const result = signup
         ? await signUp(email.trim(), password, {
             full_name: name.trim(),
@@ -44,7 +55,15 @@ export function LearningAuth() {
     setBusy(true);
     setError("");
     try {
-      const result = await signInWithGoogle();
+      let hasDraft = false;
+      try {
+        hasDraft = Boolean(sessionStorage.getItem("curve.chatDraft")?.trim());
+      } catch {
+        hasDraft = false;
+      }
+      const nextTarget =
+        params.get("next") || (signup && !hasDraft ? "/onboarding" : null);
+      const result = await signInWithGoogle(nextTarget);
       if (result.error) throw result.error;
     } catch (e) {
       setError(
@@ -57,33 +76,26 @@ export function LearningAuth() {
     }
   }
   return (
-    <div className="learn auth-page">
+    <div className="learn auth-page chat-auth">
       <section className="auth-story">
         <Link to="/" className="learn-brand">
           <CurveMark />
           curve
         </Link>
         <div>
-          <span className="pill lavender">A LITTLE MORE CLARITY</span>
           <h1>
             Your courses.
             <br />
             Your pace.
             <br />
-            <em>Your next chapter.</em>
+            Your next chapter.
           </h1>
           <p>
             Bring your notes. Find your focus.
             <br />
             Build understanding, one session at a time.
           </p>
-          <div className="auth-notes">
-            <span>Lecture notes</span>
-            <span>Big ideas</span>
-            <span>Small wins</span>
-          </div>
         </div>
-        <p className="tiny-label">MAKE ROOM FOR WHAT YOU CAN BECOME.</p>
       </section>
       <main className="auth-form">
         <Link className="back-link" to="/">
@@ -93,8 +105,8 @@ export function LearningAuth() {
         <h2>{signup ? "Make yourself at home." : "Welcome back."}</h2>
         <p>
           {signup
-            ? "A fresh workspace for everything you’re learning."
-            : "Your next small step is waiting."}
+            ? "Create an account to save your chats."
+            : "Continue to your conversations."}
         </p>
         <button
           className="learn-button subtle full-width"
@@ -118,7 +130,7 @@ export function LearningAuth() {
                 maxLength={100}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Alex Morgan"
+                placeholder="Your name"
               />
             </label>
           )}
@@ -171,7 +183,11 @@ export function LearningAuth() {
           <button
             className="text-button"
             onClick={() => {
-              setParams(signup ? {} : { mode: "signup" });
+              const next = params.get("next");
+              setParams({
+                ...(next ? { next } : {}),
+                ...(signup ? {} : { mode: "signup" }),
+              });
               setError("");
               setMessage("");
             }}

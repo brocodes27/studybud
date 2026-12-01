@@ -74,7 +74,7 @@ test("topic analysis recovers from truncated Meta JSON and saves only the comple
     const body = JSON.parse(String(init.body));
     const input = JSON.parse(body.messages.find((m: { role: string }) => m.role === "user").content);
     assert.equal(input.semester, "Semester 3");
-    assert.equal(body.model, "muse-spark-1.3-contributor");
+    assert.equal(body.model, "muse-ember-1.0");
     assert.equal(body.reasoning_effort, "minimal");
     assert.deepEqual(body.response_format.json_schema.schema.required, ["topics", "summary"]);
     assert.equal(body.max_completion_tokens, calls === 0 ? 4096 : 8192);
@@ -138,7 +138,7 @@ test("practice and checkpoint generation use Meta and keep answer keys private",
     mock.method(globalThis, "fetch", async (url: unknown, init: RequestInit) => {
       assert.equal(url, "https://api.meta.ai/v1/chat/completions");
       const body = JSON.parse(String(init.body));
-      assert.equal(body.model, "muse-spark-1.3-contributor");
+      assert.equal(body.model, "muse-ember-1.0");
       assert.equal(body.reasoning_effort, "low");
       const context = JSON.parse(body.messages.find((m: {role:string}) => m.role === 'user').content);
       if(mode === 'practice') assert.equal(context.learningAdaptation.patterns[0].key,'example_style');

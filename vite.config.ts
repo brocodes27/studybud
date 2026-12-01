@@ -61,16 +61,16 @@ export default defineConfig({
             type: 'image/png'
           },
           {
-            src: 'pwa-512x512.png',
+            src: 'pwa-maskable.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'maskable'
           }
         ]
       },
       injectManifest: {
         // Precache the app, not the legacy world's unused artwork and frames.
-        globPatterns: ['assets/**/*.{js,css,png,svg}', 'index.html', 'manifest.webmanifest', 'pwa-*.png'],
+        globPatterns: ['assets/**/*.{js,css,png,svg}', 'index.html', 'manifest.webmanifest', 'curve-logo.svg', 'pwa-*.png'],
       },
     }),
     cjsShimPlugin(),
@@ -89,18 +89,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: true,
     strictPort: false,
-    cors: true,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET,HEAD,PUT,PATCH,POST,DELETE',
-      'Access-Control-Allow-Headers': 'Origin, X-Requested-With, Content-Type, Accept, Authorization',
-    },
-    fs: {
-      // Ensure sw.js is served with the correct MIME type
-      allow: ['..'],
-    },
   },
   build: {
     target: 'esnext',

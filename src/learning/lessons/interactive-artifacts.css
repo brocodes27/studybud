@@ -1,0 +1,145 @@
+.ls-guitar,
+.ls-workbench {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: clamp(.7rem, 2vw, 1.25rem);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+
+.ls-guitar-top,
+.ls-guitar-chords,
+.ls-guitar-footer,
+.ls-workbench-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.ls-guitar-top { justify-content: space-between; }
+
+.ls-guitar p,
+.ls-guitar-footer,
+.ls-workbench label,
+.ls-workbench dt,
+.ls-workbench p {
+  margin: 0;
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.ls-guitar-top p { margin-top: .25rem; }
+.ls-guitar-footer > span { flex: 1; }
+.ls-workbench p:empty { display: none; }
+
+.ls-artifact-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-height: 2.25rem;
+  padding: .25rem .7rem;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  font: inherit;
+  font-size: .8rem;
+  cursor: pointer;
+}
+
+.ls-artifact-button:disabled { cursor: default; opacity: .45; }
+.ls-artifact-button[aria-pressed="true"],
+.ls-artifact-button:hover:not(:disabled) { color: var(--mint); border-color: var(--mint); }
+
+.ls-guitar-neck {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  font-size: .7rem;
+}
+
+.ls-guitar-neck th { padding: .3rem 0; }
+.ls-guitar-neck th:first-child { width: 12%; }
+.ls-guitar-neck td {
+  padding: 0;
+  border-right: 1px solid var(--line);
+  background: linear-gradient(transparent 48%, var(--line) 48% 52%, transparent 52%);
+}
+
+.ls-guitar-neck td:nth-child(2) { border-right: 2px solid var(--muted); }
+.ls-guitar-neck tr[data-muted="true"] > th { color: var(--muted); }
+
+.ls-guitar-neck button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 2.4rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ls-guitar-neck button span {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.ls-guitar-neck button[data-chord="true"] span,
+.ls-guitar-neck button:hover span,
+.ls-guitar-neck button:active span {
+  color: var(--mint-ink);
+  background: var(--mint);
+}
+
+.ls-guitar-neck button:focus-visible,
+.ls-artifact-button:focus-visible,
+.ls-workbench input:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
+
+.ls-workbench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+
+.ls-workbench label,
+.ls-workbench dl > div {
+  display: grid;
+  gap: .4rem;
+}
+
+.ls-workbench input {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--mint);
+}
+
+.ls-workbench input[type="number"] {
+  padding: .5rem;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+}
+
+.ls-workbench dl > div {
+  padding: .65rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+}
+
+.ls-workbench dd { margin: 0; font-variant-numeric: tabular-nums; }

@@ -21,6 +21,7 @@ import {
   Lightbulb,
   Loader2,
   LogOut,
+  NotebookPen,
   Plus,
   Search,
   Settings2,
@@ -65,6 +66,7 @@ const navigation = [
   { path: "/", label: "Dashboard", icon: Home },
   { path: "/library", label: "Library", icon: FolderOpen },
   { path: "/courses", label: "Courses", icon: BookOpen },
+  { path: "/lecture-notebook", label: "Lecture notebook", icon: NotebookPen },
   { path: "/progress", label: "Progress", icon: TrendingUp },
 ];
 export function WorkspaceShell({ children }: { children: ReactNode }) {
@@ -1200,7 +1202,12 @@ export function MaterialUpload({
         )}
 
         {/* Multi-Subject Syllabus Detection Card */}
-        {detectedSubjects.length > 1 && (
+        {singleUpload && detectedSubjects.length > 1 && (
+          <p className="syllabus-desc">
+            All {detectedSubjects.length} subjects will be saved together as one syllabus.
+          </p>
+        )}
+        {!singleUpload && detectedSubjects.length > 1 && (
           <section
             className="compiled-syllabus-card"
             aria-label="Compiled Syllabus Splitting"
@@ -1236,7 +1243,6 @@ export function MaterialUpload({
                 <div className="import-mode-selector">
                   <button
                     type="button"
-                    disabled={singleUpload}
                     className={`mode-btn ${importMode === "all" ? "active" : ""}`}
                     onClick={() => setImportMode("all")}
                   >
@@ -1245,7 +1251,6 @@ export function MaterialUpload({
                   </button>
                   <button
                     type="button"
-                    disabled={singleUpload}
                     className={`mode-btn ${importMode === "single" ? "active" : ""}`}
                     onClick={() => setImportMode("single")}
                   >

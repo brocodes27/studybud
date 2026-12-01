@@ -82,3 +82,30 @@ test('hosted TTS requests are authenticated and cannot return a non-audio succes
   });
   await assert.rejects(api.requestVoiceSpeech('Hello'),/spoken reply/);
 });
+
+
+test("vocabulary pronunciation sends its target language through the authenticated speech endpoint", async () => {
+  const signal = new AbortController().signal;
+  mock.method(globalThis, "fetch", async (url: unknown, init: RequestInit) => {
+    assert.equal(
+      url,
+      "https://example.supabase.co/functions/v1/workspace-voice?operation=speak",
+    );
+    assert.equal(
+      new Headers(init.headers).get("Authorization"),
+      "Bearer test-session",
+    );
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      text: "bonjour",
+      languageCode: "fr",
+    });
+    assert.equal(init.signal, signal);
+    return new Response(new Uint8Array([1, 2, 3]), {
+      headers: { "Content-Type": "audio/wav" },
+    });
+  });
+  assert.deepEqual(
+    new Uint8Array(await api.requestVoiceSpeech("bonjour", signal, "fr")),
+    new Uint8Array([1, 2, 3]),
+  );
+});

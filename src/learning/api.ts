@@ -97,6 +97,8 @@ export async function saveMaterial(
     })
     .select("id,title,created_at,extracted_text,metadata")
     .single();
+  if (error?.code === "P0001" && error.message.startsWith("Your free syllabus upload has been used."))
+    throw new Error("Your free syllabus upload has been used. Choose a plan to upload another syllabus.");
   if (error) throw new Error("Could not save this material. Please retry.");
   const saved = data as Material;
   try {
@@ -132,44 +134,13 @@ export async function readMaterialFile(file: File): Promise<SourcePage[]> {
   if (file.size > 20 * 1024 * 1024)
     throw new Error("Choose a file smaller than 20 MB.");
   if (/\.pdf$/i.test(file.name)) {
-    const pdfjs = await import("pdfjs-dist");
-    const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-    const document = await pdfjs.getDocument({
-      data: await file.arrayBuffer(),
-      isEvalSupported: false,
-    }).promise;
-    try {
-      if (document.numPages > 160)
-        throw new Error(
-          "Use a chapter, lecture, or syllabus PDF of up to 160 pages.",
-        );
-      const pages: SourcePage[] = [];
-      for (let n = 1; n <= document.numPages; n++) {
-        const content = await (await document.getPage(n)).getTextContent();
-        pages.push({
-          page: n,
-          text: content.items
-            .map((item) =>
-              "str" in item
-                ? item.str + ("hasEOL" in item && item.hasEOL ? "\n" : " ")
-                : "",
-            )
-            .join(""),
-        });
-      }
-      if (pages.reduce((sum, p) => sum + p.text.trim().length, 0) < 100)
-        throw new Error(
-          "This PDF has no readable text. Paste its text or upload a searchable PDF.",
-        );
-      if (pages.reduce((sum, p) => sum + p.text.length, 0) > 300000)
-        throw new Error(
-          "Split this material into smaller chapters (up to 300,000 characters).",
-        );
-      return pages;
-    } finally {
-      await document.destroy();
-    }
+    const {extractPdfPages} = await import("./lessons/pdfDocument");
+    const pages = await extractPdfPages(file);
+    if (pages.reduce((sum, p) => sum + p.text.trim().length, 0) < 100)
+      throw new Error("This PDF has no readable text. Paste its text or upload a searchable PDF.");
+    if (pages.reduce((sum, p) => sum + p.text.length, 0) > 300000)
+      throw new Error("Split this material into smaller chapters (up to 300,000 characters).");
+    return pages;
   }
   if (!/\.(txt|md)$/i.test(file.name))
     throw new Error(

@@ -1,6 +1,6 @@
-// Meta Model API. Keep MODEL_API_KEY server-side.
+// Muse through Meta Model API. Keep MUSE_API_KEY / MODEL_API_KEY server-side.
 // https://dev.meta.ai/docs/protocols/chat-completions
-export const META_MODEL = "muse-spark-1.3-contributor";
+export const META_MODEL = "muse-ember-1.0";
 export type MetaPart = { type: "text"; text: string } | {
   type: "image"; dataUrl?: string; mimeType?: string; base64?: string;
 };
@@ -24,8 +24,8 @@ class MetaIncompleteJSONError extends Error {}
 
 /** Shared transport for text, vision, streaming, and tool calls. */
 export async function requestMeta(messages: MetaMessage[], opts: MetaCallOptions = {}): Promise<Response> {
-  const apiKey = opts.apiKey || Deno.env.get("MODEL_API_KEY");
-  if (!apiKey) throw new Error("MODEL_API_KEY not configured");
+  const apiKey = opts.apiKey || Deno.env.get("MUSE_API_KEY") || Deno.env.get("MODEL_API_KEY");
+  if (!apiKey) throw new Error("MUSE_API_KEY or MODEL_API_KEY not configured");
   const signal = opts.signal ?? AbortSignal.timeout(55000);
   signal.throwIfAborted();
   const response = await fetch("https://api.meta.ai/v1/chat/completions", {

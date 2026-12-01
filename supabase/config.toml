@@ -379,3 +379,12 @@ verify_jwt = false
 [functions.workspace-voice]
 # Validate the user session inside the handler, including origin checks.
 verify_jwt = false
+
+[functions.visual-lessons]
+verify_jwt = false
+
+[functions.visual-lesson-worker]
+verify_jwt = false
+
+[functions.tts-speech]
+verify_jwt = true

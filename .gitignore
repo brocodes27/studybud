@@ -50,3 +50,9 @@ out/
 tmp/
 .vercel/
 .vercel_python_packages/
+
+# Private snapshots may contain environment files
+.previous-app/
+
+# Local video reference study (large extracted frame sequence)
+output/reference-video/

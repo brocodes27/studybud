@@ -11,10 +11,11 @@
  */
 
 export const flags = {
-  legacyPages: import.meta.env.VITE_LEGACY_PAGES === 'on',
-  analyticsProvider: (import.meta.env.VITE_ANALYTICS_PROVIDER ?? 'inhouse') as
-    | 'inhouse'
-    | 'posthog',
+  visualLessons: import.meta.env.VITE_VISUAL_LESSONS !== "off",
+  legacyPages: import.meta.env.VITE_LEGACY_PAGES === "on",
+  analyticsProvider: (import.meta.env.VITE_ANALYTICS_PROVIDER ?? "inhouse") as
+    | "inhouse"
+    | "posthog",
 } as const;
 
 export type FeatureFlags = typeof flags;

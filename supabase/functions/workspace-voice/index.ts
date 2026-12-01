@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { visualRuntime } from "../_shared/visual-runtime.ts";
 import { getCors } from "../_shared/cors.ts";
 import { authorize, publicError } from "../_shared/workspace.ts";
 import {
@@ -22,15 +23,14 @@ serve(async (req) => {
       headers,
     });
   try {
-    await authorize(req);
-    const config = {
-      metaKey: Deno.env.get("MODEL_API_KEY"),
-      groqKey: Deno.env.get("GROQ_API_KEY"),
-    };
+    const access = await authorize(req);
+    const { voice: config } = await visualRuntime(access.admin, (name) =>
+      Deno.env.get(name),
+    );
     const operation = new URL(req.url).searchParams.get("operation");
     if (operation === "status") {
       requireVoiceConfig(config);
-      return new Response(JSON.stringify({ stt: "meta", tts: "groq" }), {
+      return new Response(JSON.stringify({ stt: "meta", tts: "elevenlabs" }), {
         headers,
       });
     }
@@ -64,8 +64,10 @@ serve(async (req) => {
       return new Response(JSON.stringify({ text }), { headers });
     }
     if (operation === "speak") {
-      const { text } = JSON.parse(new TextDecoder().decode(bytes));
-      const audio = await synthesizeVoice(text, config);
+      const { text, languageCode } = JSON.parse(
+        new TextDecoder().decode(bytes),
+      );
+      const audio = await synthesizeVoice(text, { ...config, languageCode });
       return new Response(audio.body, {
         headers: {
           ...headers,

@@ -27,7 +27,7 @@ before(async () => {
 });
 afterEach(() => mock.restoreAll());
 
-function mockUpload(analysisFails = false, insertFails = false) {
+function mockUpload(analysisFails = false, insertError?: { message: string; code?: string }) {
   const requests: { path: string; body: Record<string, unknown> }[] = [];
   mock.method(
     globalThis,
@@ -42,7 +42,7 @@ function mockUpload(analysisFails = false, insertFails = false) {
           headers: { "Content-Type": "application/json" },
         });
       if (url.pathname === "/rest/v1/materials") {
-        if (insertFails) return json({ message: "Insert failed" }, 400);
+        if (insertError) return json(insertError, 400);
         return json({
           ...body,
           id: "new-material",
@@ -107,12 +107,24 @@ it("keeps the upload and a retry warning when topic fetching fails", async () =>
 });
 
 it("does not analyze a material whose upload failed", async () => {
-  const requests = mockUpload(false, true);
+  const requests = mockUpload(false, { message: "Insert failed" });
   await assert.rejects(
     api.saveMaterial("test-user", "Maths", "MA101", "", [
       { page: 1, text: "Calculus" },
     ]),
     /Could not save/,
+  );
+  assert.equal(requests.length, 1);
+});
+
+it("explains when the free upload has already been used", async () => {
+  const requests = mockUpload(false, {
+    code: "P0001",
+    message: "Your free syllabus upload has been used. Choose a $12 monthly or $39 semester plan.",
+  });
+  await assert.rejects(
+    api.saveMaterial("test-user", "Maths", "MA101", "", [{ page: 1, text: "Calculus" }]),
+    /Your free syllabus upload has been used/,
   );
   assert.equal(requests.length, 1);
 });

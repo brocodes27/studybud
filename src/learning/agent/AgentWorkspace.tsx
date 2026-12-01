@@ -20,6 +20,7 @@ import {
   LogOut,
   Mic,
   MicOff,
+  NotebookPen,
   Paperclip,
   PhoneOff,
   Plus,
@@ -478,6 +479,7 @@ export function AgentWorkspace() {
           </Link>
           <Link to="/library" title="Library"><BookOpen size={20} /><span>Library</span></Link>
           <Link to="/courses" title="Courses"><FileText size={20} /><span>Courses</span></Link>
+          <Link to="/lecture-notebook" title="Lecture notebook"><NotebookPen size={20} /><span>Lecture notebook</span></Link>
           <Link to="/progress" title="Progress"><TrendingUp size={20} /><span>Progress</span></Link>
           <Link to="/map" title="Learning stages"><CalendarDays size={20} /><span>Topic map</span></Link>
         </nav>

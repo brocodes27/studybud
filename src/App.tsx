@@ -4,14 +4,27 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
 } from "react-router-dom";
+import { authDestination } from "./lib/authDestination";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { Toaster } from "./components/Toaster";
 import { useToast } from "./hooks/useToast";
 import { isStudentRole, STAFF_SIGN_IN_MESSAGE } from "./lib/consumerAccess";
-const Auth = lazy(() => import("./learning/Auth").then((m) => ({ default: m.LearningAuth })));
-const LearningEntry = lazy(() => import("./learning/Onboarding").then((m) => ({ default: m.LearningEntry })));
-const OnboardingDemo = lazy(() => import("./learning/Onboarding").then((m) => ({ default: m.OnboardingDemo })));
+const CurveCover = lazy(() => import("./curve/CurveCover"));
+const VisualLessons = lazy(() => import("./learning/lessons/LessonWorkspace"));
+const IntelligentOnboarding = lazy(() =>
+  import("./learning/onboarding/IntelligentOnboarding").then((m) => ({
+    default: m.IntelligentOnboarding,
+  })),
+);
+const LectureNotebook = lazy(() => import("./learning/lectures/LectureNotebook"));
+const Auth = lazy(() =>
+  import("./learning/Auth").then((m) => ({ default: m.LearningAuth })),
+);
+const LearningEntry = lazy(() =>
+  import("./learning/Onboarding").then((m) => ({ default: m.LearningEntry })),
+);
 
 const PublicReceipt = lazy(() =>
   import("./pages/PublicReceipt").then((m) => ({ default: m.PublicReceipt })),
@@ -22,19 +35,17 @@ const CurveApp = lazy(() =>
 const LearningLanding = lazy(() =>
   import("./learning/Landing").then((m) => ({ default: m.LearningLanding })),
 );
-const DemoWorkspace = lazy(() =>
-  import("./learning/Workspace").then((m) => ({ default: m.DemoWorkspace })),
-);
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
 function LoadingScreen() {
   return (
-    <div className="grid min-h-screen place-items-center bg-[#f5f8f5] text-[#252824]">
+    <div
+      role="status"
+      className="grid min-h-screen place-items-center bg-[#15191a] text-[#e7e9e7]"
+    >
       <div className="text-center">
-        <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-[#8b5cf6]/20 border-t-[#8b5cf6]" />
-        <p className="mt-4 text-sm font-bold text-[#a79fb5]">
-          Loading Curve...
-        </p>
+        <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-[#61e4be]/20 border-t-[#61e4be]" />
+        <p className="mt-4 text-sm text-[#8b9293]">Loading Curve...</p>
       </div>
     </div>
   );
@@ -43,6 +54,9 @@ function LoadingScreen() {
 function AppContent() {
   const { user, loading, role, accountType, signOut } = useAuth();
   const { toasts, removeToast } = useToast();
+  const location = useLocation();
+  const next = new URLSearchParams(location.search).get("next");
+  const authReturn = authDestination(next);
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || !import.meta.env.DEV) return;
@@ -75,9 +89,29 @@ function AppContent() {
         <Route path="/m/:slug" element={<PublicReceipt />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
-        <Route path="/demo" element={<DemoWorkspace />} />
-        <Route path="/welcome" element={<LearningLanding />} />
-        <Route path="/demo/onboarding" element={<OnboardingDemo />} />
+        <Route path="/" element={<VisualLessons />} />
+        <Route path="/cover" element={<CurveCover />} />
+        <Route path="/c/:chatId" element={<VisualLessons />} />
+        <Route path="/pricing" element={<VisualLessons />} />
+        <Route path="/subscription" element={<VisualLessons />} />
+        <Route path="/previous" element={<Navigate to="/" replace />} />
+        <Route path="/subjects" element={<VisualLessons />} />
+        <Route path="/paths" element={<VisualLessons />} />
+        <Route path="/paths/:pathId" element={<VisualLessons />} />
+        <Route path="/onboarding" element={<IntelligentOnboarding />} />
+        <Route path="/lecture-notebook" element={user
+          ? <LectureNotebook />
+          : <Navigate to="/auth?next=/lecture-notebook" replace />} />
+        <Route path="/lessons" element={<Navigate to="/" replace />} />
+        <Route path="/workspace" element={<Navigate to="/" replace />} />
+        <Route path="/demo" element={<Navigate to="/" replace />} />
+        <Route path="/demo/previous" element={<Navigate to="/" replace />} />
+        <Route path="/welcome" element={<Navigate to="/" replace />} />
+        <Route
+          path="/auth"
+          element={user ? <Navigate to={authReturn} replace /> : <Auth />}
+        />
+        <Route path="/demo/onboarding" element={<Navigate to="/onboarding" replace />} />
         <Route
           path="/emergency/:enrollmentId"
           element={<Navigate to={user ? "/library" : "/auth"} replace />}
@@ -89,19 +123,8 @@ function AppContent() {
 
         {!user ? (
           <>
-            <Route path="/auth" element={<Auth />} />
-            <Route
-              path="/onboarding"
-              element={<Navigate to="/auth" replace />}
-            />
-            <Route
-              path="/subscription"
-              element={<Navigate to="/auth" replace />}
-            />
-            <Route path="/pricing" element={<Navigate to="/auth" replace />} />
-            <Route path="/" element={<LearningLanding />} />
             <Route path="/classic" element={<LearningLanding />} />
-            <Route path="*" element={<LearningLanding />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </>
         ) : (
           <Route
