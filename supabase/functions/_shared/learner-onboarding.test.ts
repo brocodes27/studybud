@@ -8,6 +8,7 @@ import {
   parseOnboardingProfile,
   recalibrateLearningPathWithQuiz,
   resolveQuizRequirement,
+  secondaryTargetNeedingPlacement,
   updatePathLessonState,
 } from "./learner-onboarding.ts";
 
@@ -124,4 +125,23 @@ test("deferred mandatory quiz builds provisional path with Lesson 1 open and rec
   const parsed = parseLearningPathDocument({ invalid: true }, profile, "path-2");
   assert.equal(parsed.id, "path-2");
   assert.equal(parsed.modules.length, 3);
+});
+
+test("secondary lesson requests require their own placement even on legacy paths", () => {
+  const profile = parseOnboardingProfile({
+    primarySubject: "Geometry",
+    skills: ["Geometry", "Music", "Rust"],
+    quizStatus: "skipped_fresh",
+  })!;
+  const legacy = buildFallbackLearningPath({
+    ...profile,
+    primarySubject: "Music",
+    quizStatus: "completed",
+  });
+  assert.equal(secondaryTargetNeedingPlacement("Teach me MUSIC theory", profile, [legacy]), "Music");
+  assert.equal(secondaryTargetNeedingPlacement("Explain geometry", profile, []), undefined);
+  assert.equal(secondaryTargetNeedingPlacement("Explain trust", profile, []), undefined);
+  assert.equal(secondaryTargetNeedingPlacement("Teach me music", profile, [
+    { ...legacy, placementCompletedAt: "2026-12-01T00:00:00Z" },
+  ]), undefined);
 });

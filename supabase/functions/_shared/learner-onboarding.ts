@@ -380,11 +380,30 @@ export interface LearningPathDocument {
   targetTier: MasteryTier;
   currentTier: MasteryTier;
   quizStatus: QuizStatus;
+  placementCompletedAt?: string;
   interests: string[];
   desiredOutcome: string;
   modules: LearningPathModule[];
   createdAt: string;
   updatedAt: string;
+}
+
+export function secondaryTargetNeedingPlacement(
+  prompt: string,
+  profile: IntelligentOnboardingProfile | null,
+  paths: LearningPathDocument[],
+): string | undefined {
+  if (!profile) return;
+  const words = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
+  const text = ` ${words(prompt)} `;
+  return [...profile.skills]
+    .sort((a, b) => b.length - a.length)
+    .find((skill) => {
+      const key = normalizeSubjectKey(skill);
+      return words(skill) && key !== normalizeSubjectKey(profile.primarySubject)
+        && text.includes(` ${words(skill)} `)
+        && !paths.some((path) => path.subject === key && path.placementCompletedAt);
+    });
 }
 
 export interface QuizRequirement {

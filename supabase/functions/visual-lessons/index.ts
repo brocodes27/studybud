@@ -880,7 +880,10 @@ serve(async (req) => {
         quizResult,
         updatedAt: quizResult.completedAt,
       };
-      const seeded = seedAutoAdaptFromOnboarding(updatedProfile, state.autoAdapt);
+      const scoped = state.profile && (raw.secondaryPlacement === true || typeof raw.pathId === "string")
+        && normalizeSubjectKey(state.profile.primarySubject) !== quizResult.subject;
+      const savedProfile = scoped ? state.profile : updatedProfile;
+      const seeded = scoped ? state.autoAdapt : seedAutoAdaptFromOnboarding(updatedProfile, state.autoAdapt);
       const { profile: autoAdapt, event: adaptationEvent } = applyQuizToAutoAdapt(seeded, {
         subject: profile.primarySubject,
         scorePct: quizResult.scorePct,
@@ -891,19 +894,22 @@ serve(async (req) => {
 
       const targetPath =
         (typeof raw.pathId === "string" && ID.test(raw.pathId)
-          ? state.paths.find((p) => p.id === raw.pathId)
+          ? state.paths.find((p) => p.id === raw.pathId && p.subject === quizResult.subject)
           : undefined) ||
         state.paths.find((p) => p.subject === normalizeSubjectKey(profile.primarySubject));
 
-      const path = targetPath
-        ? recalibrateLearningPathWithQuiz(targetPath, quizResult)
-        : await generateTailoredPath(a.admin, updatedProfile);
+      const path = {
+        ...(targetPath
+          ? recalibrateLearningPathWithQuiz(targetPath, quizResult)
+          : await generateTailoredPath(a.admin, updatedProfile)),
+        placementCompletedAt: quizResult.completedAt,
+      };
 
       if (state.storageReady) {
         const now = new Date().toISOString();
         const profUp = await a.admin.from("curve_learner_profiles").upsert({
           user_id: a.user.id,
-          onboarding: updatedProfile,
+          onboarding: savedProfile,
           quiz_draft: null,
           auto_adapt: autoAdapt,
           updated_at: now,
@@ -924,7 +930,7 @@ serve(async (req) => {
       }
       return reply({
         storageReady: state.storageReady,
-        profile: updatedProfile,
+        profile: savedProfile,
         autoAdapt,
         quizResult,
         path,

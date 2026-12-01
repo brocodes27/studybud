@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { TIER_METADATA, type MasteryTier } from "../../../supabase/functions/_shared/auto-adapt";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { normalizeSubjectKey, TIER_METADATA, type MasteryTier } from "../../../supabase/functions/_shared/auto-adapt";
 import {
   findNextUpLesson,
+  secondaryTargetNeedingPlacement,
   type LearningPathDocument,
   type LearningPathModule,
   type PlacementQuiz,
@@ -30,6 +31,7 @@ interface LearningPathsViewProps {
   userId?: string | null;
   learnerState: LearnerWorkspaceState;
   selectedPathId?: string;
+  requestedSubject?: string | null;
   onStateChange: (_next: LearnerWorkspaceState) => void;
   onStartLesson: (
     _lesson: StructuredLessonNode,
@@ -52,10 +54,13 @@ export function LearningPathsView({
   userId,
   learnerState,
   selectedPathId,
+  requestedSubject,
   onStateChange,
   onStartLesson,
   onOpenChat,
 }: LearningPathsViewProps) {
+  const navigate = useNavigate();
+  const requestedOutcome = useLocation().state?.placementOutcome as string | undefined;
   const [activeId, setActiveId] = useState<string>(
     selectedPathId || learnerState.paths[0]?.id || "",
   );
@@ -65,30 +70,58 @@ export function LearningPathsView({
   const [newOutcome, setNewOutcome] = useState("");
   const [creatingBusy, setCreatingBusy] = useState(false);
 
+  const [completedQuizPathId, setCompletedQuizPathId] = useState<string>();
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizLoading, setQuizLoading] = useState(false);
   const [quiz, setQuiz] = useState<PlacementQuiz | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (selectedPathId) {
-      setActiveId(selectedPathId);
-    } else if (!learnerState.paths.some((p) => p.id === activeId)) {
+    if (!learnerState.paths.some((p) => p.id === activeId)) {
       setActiveId(learnerState.paths[0]?.id || "");
     }
-  }, [selectedPathId, learnerState.paths, activeId]);
+  }, [learnerState.paths, activeId]);
 
   const activePath =
     learnerState.paths.find((p) => p.id === activeId) ||
     learnerState.paths[0] ||
     null;
-  const quizPending =
-    activePath?.quizStatus === "pending_mandatory" ||
-    learnerState.profile?.quizStatus === "pending_mandatory";
+  const secondarySubject = requestedSubject && secondaryTargetNeedingPlacement(
+    requestedSubject, learnerState.profile, learnerState.paths,
+  );
+  const activeNeedsPlacement = activePath && secondaryTargetNeedingPlacement(
+    activePath.subjectLabel, learnerState.profile, learnerState.paths,
+  );
+  const quizPending = activePath?.quizStatus === "pending_mandatory" || Boolean(activeNeedsPlacement);
+  const quizPath = secondarySubject
+    ? learnerState.paths.find((path) => path.subject === normalizeSubjectKey(secondarySubject))
+    : activePath;
+  const quizSubject = secondarySubject || quizPath?.subjectLabel;
+  const profile = learnerState.profile;
+  const quizProfile = profile && quizSubject ? {
+    ...profile,
+    primarySubject: quizSubject,
+    desiredOutcome: requestedOutcome || quizPath?.desiredOutcome || `Build mastery in ${quizSubject}`,
+    ...(normalizeSubjectKey(quizSubject) !== normalizeSubjectKey(profile.primarySubject) ? {
+      skills: [quizSubject],
+      proficiency: "foundations" as const,
+      existingKnowledge: [],
+      existingNotes: "",
+      quizStatus: "pending_mandatory" as const,
+      quizResult: undefined,
+    } : {}),
+  } : profile;
 
   async function handleCreatePath(event: FormEvent) {
     event.preventDefault();
     if (!newSubject.trim() || creatingBusy) return;
+    const secondary = secondaryTargetNeedingPlacement(newSubject.trim(), profile, learnerState.paths);
+    if (secondary && normalizeSubjectKey(secondary) === normalizeSubjectKey(newSubject)) {
+      navigate(`/paths?placement=${encodeURIComponent(secondary)}`, {
+        state: { placementOutcome: newOutcome.trim() },
+      });
+      return;
+    }
     setCreatingBusy(true);
     setError("");
     try {
@@ -113,20 +146,11 @@ export function LearningPathsView({
   }
 
   async function openCalibrationQuiz() {
-    if (!learnerState.profile) return;
+    if (!quizProfile) return;
     setQuizLoading(true);
     setError("");
     try {
-      const targetProfile = {
-        ...learnerState.profile,
-        ...(activePath
-          ? {
-              primarySubject: activePath.subjectLabel,
-              desiredOutcome: activePath.desiredOutcome,
-            }
-          : {}),
-      };
-      const generated = await requestPlacementQuiz(userId, targetProfile);
+      const generated = await requestPlacementQuiz(userId, quizProfile);
       setQuiz(generated);
       setQuizOpen(true);
     } catch (e) {
@@ -141,19 +165,16 @@ export function LearningPathsView({
   async function handleQuizSubmit(
     answers: QuizAnswerInput[],
   ): Promise<QuizEvaluationResult> {
-    if (!quiz || !learnerState.profile) {
-      throw new Error("Calibration quiz unavailable.");
-    }
+    if (!quiz || !quizProfile) throw new Error("Calibration quiz unavailable.");
     const res = await submitPlacementQuiz(userId, {
-      profile: {
-        ...learnerState.profile,
-        ...(activePath ? { primarySubject: activePath.subjectLabel } : {}),
-      },
+      profile: quizProfile,
       quiz,
       answers,
-      pathId: activePath?.id,
+      pathId: quizPath?.id,
+      secondaryPlacement: Boolean(secondarySubject || activeNeedsPlacement),
     });
     onStateChange(res.state);
+    setCompletedQuizPathId(res.path.id);
     return res.quizResult;
   }
 
@@ -175,6 +196,46 @@ export function LearningPathsView({
       const el = document.getElementById(`path-module-${mod.id}`);
       el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
+  }
+
+  if (quizOpen || secondarySubject) {
+    const closeQuiz = () => {
+      if (completedQuizPathId) {
+        setActiveId(completedQuizPathId);
+        setSelectedModuleIndex(0);
+        navigate(`/paths/${completedQuizPathId}`, { replace: true });
+      } else if (secondarySubject) {
+        navigate("/paths");
+      }
+      setQuizOpen(false);
+    };
+    return (
+      <section className="learning-paths-view" aria-label="Placement quiz">
+        <div className="paths-quiz-panel">
+          <div className="paths-quiz-head">
+            <h1>Placement for {quiz?.subjectLabel || quizSubject}</h1>
+            <button type="button" className="paths-secondary-btn" onClick={closeQuiz}>Close</button>
+          </div>
+          {error && <p className="paths-error" role="alert">{error}</p>}
+          {quizOpen && quiz ? (
+            <PlacementQuizStudio
+              quiz={quiz}
+              onSubmit={handleQuizSubmit}
+              onComplete={closeQuiz}
+              onDeferLater={secondarySubject || activeNeedsPlacement ? undefined : closeQuiz}
+            />
+          ) : (
+            <>
+              <p>Take a short quiz to set your starting level before generating lessons.</p>
+              <button type="button" className="paths-primary-btn" disabled={quizLoading}
+                onClick={() => void openCalibrationQuiz()}>
+                {quizLoading ? "Preparing quiz…" : "Start placement quiz"}
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+    );
   }
 
   if (!activePath) {
@@ -205,7 +266,7 @@ export function LearningPathsView({
   const pctDone = allLessons.length
     ? Math.round((doneCount / allLessons.length) * 100)
     : 0;
-  const nextUp = findNextUpLesson(activePath);
+  const nextUp = activeNeedsPlacement ? null : findNextUpLesson(activePath);
   const tierMeta =
     TIER_METADATA[activePath.currentTier as MasteryTier] || TIER_METADATA[2];
 
@@ -303,9 +364,9 @@ export function LearningPathsView({
           <div className="quiz-pending-copy">
             <strong>Complete your 2-minute placement calibration</strong>
             <p>
-              Lesson 1 is unlocked now. Finishing the calibration check opens
-              Modules 1–3, skips fundamentals you already command, and seeds
-              Auto-Adapt.
+              {activeNeedsPlacement
+                ? "Complete the quiz before generating lessons for this subject."
+                : "Lesson 1 is available now. The quiz calibrates the remaining lessons to your level."}
             </p>
           </div>
           <button
@@ -316,30 +377,6 @@ export function LearningPathsView({
           >
             {quizLoading ? "Preparing quiz…" : "Start calibration quiz →"}
           </button>
-        </div>
-      )}
-
-      {quizOpen && quiz && (
-        <div className="paths-quiz-panel curve-fade-enter">
-          <div className="paths-quiz-head">
-            <div>
-              <span className="paths-editorial-note">Knowledge calibration</span>
-              <h2>Calibrate {activePath.subjectLabel}</h2>
-            </div>
-            <button
-              type="button"
-              className="paths-secondary-btn"
-              onClick={() => setQuizOpen(false)}
-            >
-              Close
-            </button>
-          </div>
-          <PlacementQuizStudio
-            quiz={quiz}
-            onSubmit={handleQuizSubmit}
-            onComplete={() => setQuizOpen(false)}
-            onDeferLater={() => setQuizOpen(false)}
-          />
         </div>
       )}
 
@@ -403,7 +440,7 @@ export function LearningPathsView({
 
             <div className="path-lessons-list">
               {mod.lessons.map((lesson) => {
-                const blockedByQuiz = lesson.status === "locked_quiz_required";
+                const blockedByQuiz = Boolean(activeNeedsPlacement) || lesson.status === "locked_quiz_required";
                 const locked = lesson.status === "locked" || blockedByQuiz;
                 const isDone =
                   lesson.status === "completed" ||

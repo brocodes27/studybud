@@ -1,3 +1,9 @@
+.lesson-paths-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 /* Editorial Styling for LearningPathsView, AutoAdaptControl, and Workspace Path Callout */
 
 .learning-paths-view {

@@ -102,7 +102,7 @@ import {
   type AdaptationEvent,
   type PathLessonBrief,
 } from "../../../supabase/functions/_shared/auto-adapt";
-import { findNextUpLesson } from "../../../supabase/functions/_shared/learner-onboarding";
+import { findNextUpLesson, secondaryTargetNeedingPlacement } from "../../../supabase/functions/_shared/learner-onboarding";
 import "./lessons.css";
 import "./workspace-design.css";
 const engineLabels: Record<Engine, string> = {
@@ -171,7 +171,7 @@ export default function LessonWorkspace() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const { chatId: routeChatId } = useParams();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [access, setAccess] = useState<{member:boolean; firstUsed:boolean; trialUsed:boolean} | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -697,6 +697,17 @@ export default function LessonWorkspace() {
       navigate(
         routeChatId ? `/auth?next=${encodeURIComponent(pathname)}` : "/auth",
       );
+      return;
+    }
+    const learner = learnerStateRef.current;
+    const requestedPath = learner.paths.find((path) => path.id === activePathLesson?.pathId);
+    const placementSubject = !pdf && (!activePathLesson || requestedPath)
+      ? secondaryTargetNeedingPlacement(requestedPath?.subjectLabel || text, learner.profile, learner.paths)
+      : undefined;
+    if (placementSubject) {
+      navigate(`/paths?placement=${encodeURIComponent(placementSubject)}`, {
+        state: { placementOutcome: activePathLesson ? undefined : text.slice(0, 400) },
+      });
       return;
     }
     if (newSubject) {
@@ -1427,31 +1438,35 @@ export default function LessonWorkspace() {
           </div>
         )}
         {billing ? <LectureBilling key={user?.id ?? "guest"} /> : pathsView ? (
-          <LearningPathsView
-            userId={user?.id}
-            learnerState={learnerState}
-            selectedPathId={selectedPathId}
-            onStateChange={setLearnerState}
-            onStartLesson={(pathLesson, path, mod) => {
-              const brief: PathLessonBrief = {
-                pathId: path.id,
-                lessonId: pathLesson.id,
-                moduleTitle: mod.title,
-                lessonTitle: pathLesson.title,
-                objectives: pathLesson.objectives,
-                difficultyTier: pathLesson.difficultyTier,
-                analogyHook: pathLesson.analogyHook,
-              };
-              pendingPathLesson.current = brief;
-              void generate(
-                undefined,
-                pathLesson.tailoredPrompt,
-                pathLesson.recommendedEngine,
-                brief,
-              );
-            }}
-            onOpenChat={(id) => navigate(`/c/${id}`)}
-          />
+          <div className="lesson-paths-scroll">
+            <LearningPathsView
+              key={`${user?.id ?? "guest"}:${pathname}:${search}`}
+              requestedSubject={new URLSearchParams(search).get("placement")}
+              userId={user?.id}
+              learnerState={learnerState}
+              selectedPathId={selectedPathId}
+              onStateChange={setLearnerState}
+              onStartLesson={(pathLesson, path, mod) => {
+                const brief: PathLessonBrief = {
+                  pathId: path.id,
+                  lessonId: pathLesson.id,
+                  moduleTitle: mod.title,
+                  lessonTitle: pathLesson.title,
+                  objectives: pathLesson.objectives,
+                  difficultyTier: pathLesson.difficultyTier,
+                  analogyHook: pathLesson.analogyHook,
+                };
+                pendingPathLesson.current = brief;
+                void generate(
+                  undefined,
+                  pathLesson.tailoredPrompt,
+                  pathLesson.recommendedEngine,
+                  brief,
+                );
+              }}
+              onOpenChat={(id) => navigate(`/c/${id}`)}
+            />
+          </div>
         ) : curriculum ? (
           <section className="curriculum-view">
             <KnowledgeTree

@@ -5,6 +5,7 @@ import {
   applyQuizToAutoAdapt,
   defaultAutoAdaptProfile,
   parseAutoAdaptProfile,
+  normalizeSubjectKey,
   recordLessonCheckAnswers,
   seedAutoAdaptFromOnboarding,
   type AdaptationEvent,
@@ -230,6 +231,7 @@ export async function submitPlacementQuiz(
     quiz: PlacementQuiz;
     answers: QuizAnswerInput[];
     pathId?: string;
+    secondaryPlacement?: boolean;
   },
 ): Promise<{
   state: LearnerWorkspaceState;
@@ -256,8 +258,9 @@ export async function submitPlacementQuiz(
           adaptationEvent: (data.adaptationEvent as AdaptationEvent) || null,
         };
       }
-    } catch {
-      /* Local evaluation preserves full responsiveness if backend is offline. */
+    } catch (error) {
+      if (params.secondaryPlacement && local.storageReady) throw error;
+      /* Local evaluation is available for guest and local-only profiles. */
     }
   }
 
@@ -268,7 +271,9 @@ export async function submitPlacementQuiz(
     quizResult,
     updatedAt: quizResult.completedAt,
   };
-  const seeded = seedAutoAdaptFromOnboarding(updatedProfile, local.autoAdapt);
+  const scoped = local.profile && (params.secondaryPlacement || params.pathId)
+    && normalizeSubjectKey(local.profile.primarySubject) !== quizResult.subject;
+  const seeded = scoped ? local.autoAdapt : seedAutoAdaptFromOnboarding(updatedProfile, local.autoAdapt);
   const { profile: autoAdapt, event: adaptationEvent } = applyQuizToAutoAdapt(seeded, {
     subject: params.profile.primarySubject,
     scorePct: quizResult.scorePct,
@@ -278,15 +283,18 @@ export async function submitPlacementQuiz(
   });
 
   const existingPath =
-    local.paths.find((p) => p.id === params.pathId) ||
+    local.paths.find((p) => p.id === params.pathId && p.subject === quizResult.subject) ||
     local.paths.find((p) => p.subject === quizResult.subject);
-  const path = existingPath
-    ? recalibrateLearningPathWithQuiz(existingPath, quizResult)
-    : buildFallbackLearningPath(updatedProfile);
+  const path = {
+    ...(existingPath
+      ? recalibrateLearningPathWithQuiz(existingPath, quizResult)
+      : buildFallbackLearningPath(updatedProfile)),
+    placementCompletedAt: quizResult.completedAt,
+  };
 
   const next: LearnerWorkspaceState = {
     storageReady: local.storageReady,
-    profile: updatedProfile,
+    profile: scoped ? local.profile : updatedProfile,
     autoAdapt,
     paths: mergePathList(local.paths, path),
   };
