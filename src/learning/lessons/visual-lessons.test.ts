@@ -2159,3 +2159,151 @@ test("motionVideo renders dark schematic geometry without purple/whiteout and ce
     assert.ok(!forbiddenPurpleRe.test(src), "Unexpected purple hex in motion or custom styles");
   }
 });
+
+test("visualDirection defaults non-video prompts to interactive, rejects motion in interactive lessons, and eliminates blank PE blocks", () => {
+  // 1) Coerce unprompted model "motion" directions to "interactive" unless user explicitly asked for video/motion
+  assert.equal(
+    visualDirection({ mode: "motion", direction: "PE blocks", beats: ["Pooling"] }, "teach me about private equity").mode,
+    "interactive",
+  );
+  assert.equal(
+    visualDirection({ mode: "motion", direction: "Particle", beats: ["Move"] }, "Show particle motion").mode,
+    "motion",
+  );
+  assert.equal(
+    visualDirection({ mode: "interactive" }, "Explain mitosis as a video").mode,
+    "motion",
+  );
+
+  // 2) Interactive lessons reject motion-only studios
+  assert.throws(
+    () =>
+      generatedLesson(
+        {
+          engine: "custom",
+          title: "Private Equity",
+          config: {},
+          steps: [
+            {
+              title: "Pooling",
+              narration: "Investors pool funds.",
+              scene: authoredMotionScene,
+              question: {
+                prompt: "What happens?",
+                options: ["Pool", "Nothing"],
+                answer: 0,
+                explanation: "They pool capital.",
+              },
+            },
+          ],
+        },
+        null,
+        null,
+        "interactive",
+      ),
+    /interactive studios/,
+  );
+
+  // 3) parseCustomScene accepts direct label/sublabel on motion shapes
+  const labeledMotion = parseCustomScene({
+    caption: "Capital stack",
+    studio: {
+      kind: "motion",
+      layers: [
+        {
+          shape: "rect",
+          x: 80,
+          y: 220,
+          width: 160,
+          height: 70,
+          tone: "mint",
+          label: "Equity $20M",
+          sublabel: "20%",
+          frames: [{ at: 1, x: 100, y: 220 }],
+        },
+      ],
+    },
+  });
+  assert.equal(labeledMotion.studio?.kind, "motion");
+  if (labeledMotion.studio?.kind === "motion" && labeledMotion.studio.layers[0].shape === "rect") {
+    assert.equal(labeledMotion.studio.layers[0].label, "Equity $20M");
+    assert.equal(labeledMotion.studio.layers[0].sublabel, "20%");
+  }
+
+  // 4) Legacy saved PE lesson (c1ee3e7f beat-1) gets banner title, 21%/79% proportional tags, and non-colliding callouts
+  const peBeat1 = {
+    kind: "motion" as const,
+    layers: [
+      { shape: "rect" as const, x: 80, y: 120, width: 800, height: 60, tone: "neutral" as const, opacity: 1, frames: [] },
+      { shape: "rect" as const, x: 80, y: 220, width: 160, height: 70, tone: "mint" as const, opacity: 1, frames: [] },
+      { shape: "rect" as const, x: 260, y: 220, width: 620, height: 70, tone: "rose" as const, opacity: 1, frames: [] },
+      {
+        shape: "rect" as const,
+        x: 120,
+        y: 350,
+        width: 180,
+        height: 50,
+        tone: "purple" as const,
+        opacity: 1,
+        frames: [
+          { at: 0.3, x: 120, y: 350, opacity: 1 },
+          { at: 0.7, x: 360, y: 350, opacity: 1 },
+          { at: 1, x: 620, y: 350, opacity: 1 },
+        ],
+      },
+      { shape: "text" as const, x: 120, y: 460, size: 32, tone: "amber" as const, label: "Borrowed power: bigger upside, bigger downside", opacity: 1, frames: [] },
+      { shape: "text" as const, x: 620, y: 460, size: 28, tone: "rose" as const, label: "Debt must be repaid first", opacity: 1, frames: [] },
+    ],
+  };
+
+  const analysis = analyzeMotionScene(peBeat1);
+  assert.equal(analysis.rectRoles.get(0), "banner");
+  assert.equal(analysis.rowShares.get(1), 21);
+  assert.equal(analysis.rowShares.get(2), 79);
+
+  const drawnTexts: { label: string; x: number; y: number }[] = [];
+  const mockCtx = {
+    save() {},
+    restore() {},
+    translate() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arcTo() {},
+    arc() {},
+    setLineDash() {},
+    fillRect() {},
+    fill() {},
+    stroke() {},
+    clip() {},
+    createRadialGradient() { return { addColorStop() {} }; },
+    measureText(str: string) { return { width: str.length * 10 }; },
+    fillText(label: string, x: number, y: number) { drawnTexts.push({ label, x, y }); },
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    lineJoin: "round",
+    lineCap: "round",
+    globalAlpha: 1,
+    font: "",
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    shadowColor: "",
+    shadowBlur: 0,
+    shadowOffsetY: 0,
+  } as unknown as CanvasRenderingContext2D;
+
+  drawMotion(mockCtx, peBeat1, 0.5, null, { title: "Leverage: Borrowed Power" });
+  assert.ok(drawnTexts.some((t) => t.label === "Leverage: Borrowed Power"));
+  assert.ok(drawnTexts.some((t) => t.label === "21%"));
+  assert.ok(drawnTexts.some((t) => t.label === "79%"));
+  const t1 = drawnTexts.find((t) => t.label.startsWith("Borrowed power"));
+  const t2 = drawnTexts.find((t) => t.label === "Debt must be repaid first");
+  assert.ok(t1 && t2);
+  const t1End = t1.x + t1.label.length * 10 + 14;
+  assert.ok(
+    Math.abs(t1.y - t2.y) >= 36 || t2.x >= t1End,
+    "Overlapping bottom callouts should either fit side-by-side cleanly or separate into distinct rows",
+  );
+});

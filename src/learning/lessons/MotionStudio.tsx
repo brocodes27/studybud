@@ -78,9 +78,11 @@ export function MotionStudio({ studio, title, caption, progress, reference }: {
     context.setTransform(DISPLAY_SCALE, 0, 0, DISPLAY_SCALE, 0, 0);
     drawMotion(context, studio, activeProgress, image, {
       highlightIndex: selectedIndex,
+      title,
+      caption,
     });
     context.restore();
-  }, [studio, activeProgress, image, selectedIndex]);
+  }, [studio, activeProgress, image, selectedIndex, title, caption]);
 
   const selectedLayer = selectedIndex !== null ? studio.layers[selectedIndex] : null;
   const selectedMeta = selectedIndex !== null ? analysis.inspectables.find((item) => item.index === selectedIndex) : null;

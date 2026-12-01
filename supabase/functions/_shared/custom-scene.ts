@@ -168,8 +168,8 @@ export type MotionLayer = {
   opacity: number;
   frames: MotionFrame[];
 } & (
-  | { shape: "circle"; radius: number }
-  | { shape: "rect"; width: number; height: number }
+  | { shape: "circle"; radius: number; label?: string; sublabel?: string }
+  | { shape: "rect"; width: number; height: number; label?: string; sublabel?: string }
   | { shape: "path"; path: string }
   | { shape: "text"; label: string; size: number }
 );
@@ -1024,10 +1024,29 @@ function parseMotionStudio(s: Record<string, unknown>): MotionStudio {
     });
     const base = { tone: parseTone(layer.tone), ...position(layer), frames };
     switch (layer.shape) {
-      case "circle":
-        return { ...base, shape: "circle", radius: numeric(layer.radius, 1, 540, "radius") };
-      case "rect":
-        return { ...base, shape: "rect", width: numeric(layer.width, 1, 960, "width"), height: numeric(layer.height, 1, 540, "height") };
+      case "circle": {
+        const label = optionalText(layer.label, 60, "shape label");
+        const sublabel = optionalText(layer.sublabel, 60, "shape sublabel");
+        return {
+          ...base,
+          shape: "circle",
+          radius: numeric(layer.radius, 1, 540, "radius"),
+          ...(label ? { label } : {}),
+          ...(sublabel ? { sublabel } : {}),
+        };
+      }
+      case "rect": {
+        const label = optionalText(layer.label, 60, "shape label");
+        const sublabel = optionalText(layer.sublabel, 60, "shape sublabel");
+        return {
+          ...base,
+          shape: "rect",
+          width: numeric(layer.width, 1, 960, "width"),
+          height: numeric(layer.height, 1, 540, "height"),
+          ...(label ? { label } : {}),
+          ...(sublabel ? { sublabel } : {}),
+        };
+      }
       case "path": {
         const path = text(layer.path, 1000, "drawing path");
         if (!/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9.,+\s-]*$/.test(path))

@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import type { WorkbenchStudio as WorkbenchSetup } from "../../../supabase/functions/_shared/custom-scene";
 import { evalMathExpr } from "./customStudioMath";
 
+const WB_TONES = ["#61e4be", "#5ab2f6", "#f5d47c", "#42d3d8", "#e48d72", "#98a6a8"];
+
 function calculate(expression: string, values: Record<string, number>) {
   try {
     const result = evalMathExpr(expression, values);
@@ -20,9 +22,56 @@ export function WorkbenchStudio({ studio }: { studio: WorkbenchSetup }) {
   ));
   const [error, setError] = useState("");
   const numberFormat = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 8 });
+  const calculatedOutputs = studio.outputs.map(({ label, expr, unit }) => ({
+    label,
+    unit,
+    value: invalid ? null : calculate(expr, values),
+  }));
+  const maxOutputAbs = Math.max(
+    1,
+    ...calculatedOutputs.map((out) => (out.value !== null ? Math.abs(out.value) : 0)),
+  );
 
   return (
     <div className="ls-workbench">
+      <div className="ls-workbench-bars" aria-hidden="true">
+        {studio.controls.map((control, idx) => {
+          const val = Number.isFinite(values[control.id]) ? values[control.id] : control.value;
+          const span = Math.max(1e-6, control.max - control.min);
+          const pct = Math.max(4, Math.min(100, Math.round(((val - control.min) / span) * 100)));
+          const color = WB_TONES[idx % WB_TONES.length];
+          return (
+            <div key={control.id} className="ls-wb-bar-item">
+              <div className="ls-wb-bar-head">
+                <span>{control.label}</span>
+                <strong>{numberFormat.format(val)}{control.unit ? ` ${control.unit}` : ""}</strong>
+              </div>
+              <div className="ls-wb-track">
+                <div className="ls-wb-fill" style={{ width: `${pct}%`, background: color }} />
+              </div>
+            </div>
+          );
+        })}
+        {calculatedOutputs.map((out, idx) => {
+          const pct =
+            out.value !== null
+              ? Math.max(6, Math.min(100, Math.round((Math.abs(out.value) / maxOutputAbs) * 100)))
+              : 0;
+          const color = WB_TONES[(idx + studio.controls.length) % WB_TONES.length];
+          return (
+            <div key={`out-${idx}`} className="ls-wb-bar-item is-output">
+              <div className="ls-wb-bar-head">
+                <span>{out.label}</span>
+                <strong>{out.value === null ? "—" : `${numberFormat.format(out.value)}${out.unit ? ` ${out.unit}` : ""}`}</strong>
+              </div>
+              <div className="ls-wb-track">
+                <div className="ls-wb-fill" style={{ width: `${pct}%`, background: color }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
       <div className="ls-workbench-grid">
         {studio.controls.map(({ id, label, input, min, max, step, unit }) => (
           <label key={id}>

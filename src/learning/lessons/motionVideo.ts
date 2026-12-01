@@ -70,11 +70,16 @@ export interface TextPlacement {
 export interface MotionAnalysis {
   rectRoles: Map<number, RectRole>;
   textPlacements: Map<number, TextPlacement>;
+  hostedTexts: Map<number, number[]>;
+  rowShares: Map<number, number>;
+  outerContainers: Set<number>;
   inspectables: { index: number; label: string; tone: SceneTone }[];
 }
 
 export interface DrawMotionOptions {
   highlightIndex?: number | null;
+  title?: string;
+  caption?: string;
 }
 
 const paths = new WeakMap<MotionLayer, Path2D>();
@@ -148,13 +153,15 @@ function pointInLayer(px: number, py: number, container: MotionLayer): boolean {
 }
 
 /**
- * Classifies shapes and pairs text labels with enclosing containers so dark
- * schematic styling, centering, row stacking, and edge clamping stay intact.
+ * Classifies shapes, proportional splits, nested frames, and text bindings so
+ * dark schematic rendering never produces blank blocks or overlapping labels.
  */
 export function analyzeMotionScene(studio: MotionStudio): MotionAnalysis {
   const rectRoles = new Map<number, RectRole>();
   const textPlacements = new Map<number, TextPlacement>();
   const hostedTexts = new Map<number, number[]>();
+  const rowShares = new Map<number, number>();
+  const outerContainers = new Set<number>();
 
   studio.layers.forEach((layer, index) => {
     if (layer.shape === "rect") {
@@ -203,6 +210,65 @@ export function analyzeMotionScene(studio: MotionStudio): MotionAnalysis {
     });
   }
 
+  // Detect outer rect frames enclosing smaller shapes
+  studio.layers.forEach((outer, outerIdx) => {
+    if (outer.shape !== "rect" || rectRoles.get(outerIdx) === "backdrop") return;
+    for (let innerIdx = 0; innerIdx < studio.layers.length; innerIdx++) {
+      if (innerIdx === outerIdx) continue;
+      const inner = studio.layers[innerIdx];
+      if (inner.shape !== "rect" && inner.shape !== "circle") continue;
+      if (inner.shape === "rect" && rectRoles.get(innerIdx) === "backdrop") continue;
+      const cx = inner.shape === "circle" ? inner.x : inner.x + inner.width / 2;
+      const cy = inner.shape === "circle" ? inner.y : inner.y + inner.height / 2;
+      const innerArea = inner.shape === "circle" ? Math.PI * inner.radius * inner.radius : inner.width * inner.height;
+      const outerArea = outer.width * outer.height;
+      if (
+        innerArea < outerArea * 0.85 &&
+        cx >= outer.x &&
+        cx <= outer.x + outer.width &&
+        cy >= outer.y &&
+        cy <= outer.y + outer.height
+      ) {
+        outerContainers.add(outerIdx);
+        break;
+      }
+    }
+  });
+
+  // Detect side-by-side proportional split rows among unlabeled horizontal rects
+  const rectIndices = studio.layers
+    .map((layer, index) => ({ layer, index }))
+    .filter(
+      (entry): entry is { layer: Extract<MotionLayer, { shape: "rect" }>; index: number } =>
+        entry.layer.shape === "rect" &&
+        rectRoles.get(entry.index) !== "backdrop" &&
+        rectRoles.get(entry.index) !== "banner" &&
+        rectRoles.get(entry.index) !== "floor" &&
+        !outerContainers.has(entry.index) &&
+        !(hostedTexts.get(entry.index)?.length) &&
+        !(entry.layer.label),
+    );
+  const visitedRow = new Set<number>();
+  for (const item of rectIndices) {
+    if (visitedRow.has(item.index)) continue;
+    const peers = rectIndices.filter(
+      (other) =>
+        Math.abs(other.layer.y - item.layer.y) <= 18 &&
+        Math.abs(other.layer.height - item.layer.height) <= 18 &&
+        other.layer.frames.length === 0 &&
+        item.layer.frames.length === 0,
+    );
+    if (peers.length >= 2) {
+      const totalWidth = peers.reduce((sum, peer) => sum + peer.layer.width, 0);
+      if (totalWidth > 0) {
+        for (const peer of peers) {
+          visitedRow.add(peer.index);
+          rowShares.set(peer.index, Math.round((peer.layer.width / totalWidth) * 100));
+        }
+      }
+    }
+  }
+
   const inspectables: MotionAnalysis["inspectables"] = [];
   studio.layers.forEach((layer, index) => {
     if (layer.shape === "rect") {
@@ -210,17 +276,21 @@ export function analyzeMotionScene(studio: MotionStudio): MotionAnalysis {
       if (role === "backdrop") return;
       const children = hostedTexts.get(index) ?? [];
       const firstText = children.length ? studio.layers[children[0]] : null;
-      const label = firstText?.shape === "text" ? firstText.label : role === "floor" ? "Ground plane" : role === "banner" ? "Status bar" : `Panel ${index + 1}`;
+      const label =
+        layer.label ||
+        (firstText?.shape === "text" ? firstText.label : null) ||
+        (rowShares.has(index) ? `Slice ${rowShares.get(index)}%` : null) ||
+        (role === "floor" ? "Ground plane" : role === "banner" ? "Phase header" : `Block ${index + 1}`);
       inspectables.push({ index, label: label.slice(0, 26), tone: layer.tone });
     } else if (layer.shape === "circle") {
       const children = hostedTexts.get(index) ?? [];
       const firstText = children.length ? studio.layers[children[0]] : null;
-      const label = firstText?.shape === "text" ? firstText.label : `Node ${index + 1}`;
+      const label = layer.label || (firstText?.shape === "text" ? firstText.label : `Node ${index + 1}`);
       inspectables.push({ index, label: label.slice(0, 26), tone: layer.tone });
     }
   });
 
-  return { rectRoles, textPlacements, inspectables };
+  return { rectRoles, textPlacements, hostedTexts, rowShares, outerContainers, inspectables };
 }
 
 function drawStageBackdrop(ctx: CanvasRenderingContext2D) {
@@ -267,7 +337,6 @@ function drawStageBackdrop(ctx: CanvasRenderingContext2D) {
   }
   ctx.stroke();
 
-  // Subtle schematic registration corners
   ctx.strokeStyle = "rgba(139, 146, 147, 0.25)";
   ctx.lineWidth = 1.2;
   const c = 16;
@@ -294,6 +363,62 @@ function roundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, wi
   ctx.lineTo(x, y + radius);
   ctx.arcTo(x, y, x + radius, y, radius);
   ctx.closePath();
+}
+
+function drawTrajectoryRails(ctx: CanvasRenderingContext2D, studio: MotionStudio) {
+  for (const layer of studio.layers) {
+    if ((layer.shape !== "circle" && layer.shape !== "rect") || layer.frames.length === 0) continue;
+    const offsetX = layer.shape === "rect" ? layer.width / 2 : 0;
+    const offsetY = layer.shape === "rect" ? layer.height / 2 : 0;
+    const points = [
+      { x: layer.x + offsetX, y: layer.y + offsetY },
+      ...layer.frames.map((frame) => ({ x: frame.x + offsetX, y: frame.y + offsetY })),
+    ];
+    let dist = 0;
+    for (let i = 1; i < points.length; i++) {
+      dist += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    }
+    if (dist < 18) continue;
+
+    const palette = MOTION_PALETTE[layer.tone] ?? MOTION_PALETTE.neutral;
+    ctx.save();
+    ctx.strokeStyle = palette.glow;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    points.forEach((pt, idx) => {
+      if (idx === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    });
+    ctx.stroke();
+
+    // Start ring + end target reticle
+    ctx.setLineDash([]);
+    ctx.strokeStyle = palette.stroke;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(points[0].x, points[0].y, 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const last = points[points.length - 1];
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 4.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const prev = points[points.length - 2];
+    const angle = Math.atan2(last.y - prev.y, last.x - prev.x);
+    const midX = (prev.x + last.x) / 2;
+    const midY = (prev.y + last.y) / 2;
+    ctx.fillStyle = palette.stroke;
+    ctx.beginPath();
+    ctx.moveTo(midX + 5 * Math.cos(angle), midY + 5 * Math.sin(angle));
+    ctx.lineTo(midX - 4 * Math.cos(angle - Math.PI / 4), midY - 4 * Math.sin(angle - Math.PI / 4));
+    ctx.lineTo(midX - 4 * Math.cos(angle + Math.PI / 4), midY - 4 * Math.sin(angle + Math.PI / 4));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function parseVectorEndpoints(pathData: string): {
@@ -356,13 +481,56 @@ function parseVectorEndpoints(pathData: string): {
   };
 }
 
+function drawShapeLabelPair(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  sublabel: string | undefined,
+  cx: number,
+  cy: number,
+  maxWidth: number,
+  accentInk: string,
+) {
+  let size = 18;
+  ctx.font = `600 ${size}px ${SANS_FONT}`;
+  while (size > 11 && ctx.measureText(label).width > maxWidth) {
+    size -= 1;
+    ctx.font = `600 ${size}px ${SANS_FONT}`;
+  }
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = INK_PRIMARY;
+  ctx.fillText(label, cx, sublabel ? cy - 8 : cy, maxWidth);
+  if (sublabel) {
+    ctx.font = `600 12px ${MONO_FONT}`;
+    ctx.fillStyle = accentInk;
+    ctx.fillText(sublabel, cx, cy + 12, maxWidth);
+  }
+}
+
+function motionGlyph(layer: MotionLayer): string {
+  if (!layer.frames.length) return "";
+  const first = layer.frames[0];
+  const last = layer.frames[layer.frames.length - 1];
+  const dx = last.x - layer.x;
+  const dy = last.y - layer.y;
+  if (Math.hypot(dx, dy) < 12) return `${Math.round(first.opacity * 100)}%`;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "→" : "←";
+  return dy >= 0 ? "↓" : "↑";
+}
+
 function drawStyledRect(
   ctx: CanvasRenderingContext2D,
   layer: Extract<MotionLayer, { shape: "rect" }>,
-  role: RectRole,
+  index: number,
+  analysis: MotionAnalysis,
   palette: ToneStyle,
   highlighted: boolean,
+  progress: number,
+  options?: DrawMotionOptions,
 ) {
+  const role = analysis.rectRoles.get(index) ?? "entity";
+  const hasHostedText = (analysis.hostedTexts.get(index)?.length ?? 0) > 0;
+
   if (role === "backdrop") {
     roundedRectPath(ctx, 14, 14, MOTION_WIDTH - 28, MOTION_HEIGHT - 28, 12);
     ctx.fillStyle = "rgba(18, 25, 28, 0.34)";
@@ -380,9 +548,31 @@ function drawStyledRect(
     ctx.strokeStyle = highlighted ? "#ffffff" : "rgba(139, 146, 147, 0.28)";
     ctx.lineWidth = highlighted ? 2.2 : 1.25;
     ctx.stroke();
-    // Accent rule along left edge
     ctx.fillStyle = palette.stroke;
     ctx.fillRect(0, 6, 3, Math.max(8, layer.height - 12));
+
+    if (!hasHostedText) {
+      const heading = layer.label || options?.title || "Active Stage";
+      const cy = layer.height / 2;
+      ctx.fillStyle = INK_PRIMARY;
+      ctx.font = `600 17px ${SANS_FONT}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(heading, 20, cy, Math.max(120, layer.width - 170));
+
+      const pct = Math.round(progress * 100);
+      const pillW = 86;
+      const pillX = layer.width - pillW - 16;
+      const barY = cy + 11;
+      ctx.font = `600 11.5px ${MONO_FONT}`;
+      ctx.fillStyle = MOTION_PALETTE.mint.stroke;
+      ctx.textAlign = "right";
+      ctx.fillText(`PHASE ${pct}%`, layer.width - 18, cy - 3);
+      ctx.fillStyle = "rgba(139, 146, 147, 0.24)";
+      ctx.fillRect(pillX, barY, pillW, 3);
+      ctx.fillStyle = MOTION_PALETTE.mint.stroke;
+      ctx.fillRect(pillX, barY, Math.max(4, Math.round(pillW * progress)), 3);
+    }
     return;
   }
 
@@ -416,7 +606,6 @@ function drawStyledRect(
   ctx.fill();
   ctx.restore();
 
-  // Translucent tone wash over dark surface
   roundedRectPath(ctx, 0, 0, layer.width, layer.height, rx);
   ctx.fillStyle = palette.fill;
   ctx.fill();
@@ -430,11 +619,81 @@ function drawStyledRect(
   ctx.strokeStyle = highlighted ? "#eef4f3" : palette.stroke;
   ctx.lineWidth = highlighted ? 2.6 : 1.75;
   ctx.stroke();
+
+  if (hasHostedText) return;
+
+  if (layer.label) {
+    drawShapeLabelPair(
+      ctx,
+      layer.label,
+      layer.sublabel,
+      layer.width / 2,
+      layer.height / 2,
+      Math.max(40, layer.width - 24),
+      palette.ink,
+    );
+    return;
+  }
+
+  if (analysis.rowShares.has(index)) {
+    const share = analysis.rowShares.get(index)!;
+    // Proportional meter bar + ruler ticks
+    ctx.fillStyle = palette.stroke;
+    ctx.globalAlpha *= 0.85;
+    ctx.fillRect(10, layer.height - 8, Math.max(8, layer.width - 20), 3.5);
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = "rgba(238, 244, 243, 0.18)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let tx = 28; tx < layer.width - 16; tx += 28) {
+      ctx.moveTo(tx, layer.height - 14);
+      ctx.lineTo(tx, layer.height - 9);
+    }
+    ctx.stroke();
+
+    ctx.font = `700 18px ${MONO_FONT}`;
+    ctx.fillStyle = INK_PRIMARY;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${share}%`, layer.width / 2, layer.height / 2 - 4, Math.max(36, layer.width - 16));
+    return;
+  }
+
+  if (analysis.outerContainers.has(index)) {
+    // Structural schematic window chrome + vertical calibration ticks
+    [0, 1, 2].forEach((dot) => {
+      ctx.fillStyle = dot === 0 ? palette.stroke : "rgba(139, 146, 147, 0.35)";
+      ctx.beginPath();
+      ctx.arc(16 + dot * 12, 16, 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.strokeStyle = "rgba(139, 146, 147, 0.2)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let sy = 44; sy < layer.height - 18; sy += 24) {
+      ctx.moveTo(10, sy);
+      ctx.lineTo(17, sy);
+    }
+    ctx.stroke();
+    return;
+  }
+
+  const glyph = motionGlyph(layer);
+  if (glyph && layer.width >= 36 && layer.height >= 28) {
+    ctx.font = `700 ${Math.min(20, Math.floor(layer.height * 0.45))}px ${MONO_FONT}`;
+    ctx.fillStyle = palette.ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(glyph, layer.width / 2, layer.height / 2);
+  }
 }
 
 function drawStyledCircle(
   ctx: CanvasRenderingContext2D,
   layer: Extract<MotionLayer, { shape: "circle" }>,
+  index: number,
+  analysis: MotionAnalysis,
   palette: ToneStyle,
   highlighted: boolean,
 ) {
@@ -480,6 +739,17 @@ function drawStyledCircle(
     ctx.moveTo(-r - 3, 0); ctx.lineTo(-r + 5, 0);
     ctx.moveTo(r - 5, 0); ctx.lineTo(r + 3, 0);
     ctx.stroke();
+  }
+
+  const hasHostedText = (analysis.hostedTexts.get(index)?.length ?? 0) > 0;
+  if (!hasHostedText && layer.label) {
+    drawShapeLabelPair(ctx, layer.label, layer.sublabel, 0, 0, Math.max(36, r * 1.55), palette.ink);
+  } else if (!hasHostedText && r >= 16) {
+    // Inner core dot + sheen ring for unlabeled moving tokens
+    ctx.fillStyle = palette.stroke;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(3, Math.min(6, r * 0.22)), 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
@@ -538,7 +808,7 @@ function drawStyledPath(
   }
 }
 
-function drawStyledText(
+function drawHostedText(
   ctx: CanvasRenderingContext2D,
   layer: Extract<MotionLayer, { shape: "text" }>,
   placement: TextPlacement,
@@ -610,43 +880,113 @@ function drawStyledText(
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(layer.label, targetX, targetY, maxW);
-    return;
   }
+}
 
-  // Standalone canvas callout or title
+interface StandaloneCallout {
+  layer: Extract<MotionLayer, { shape: "text" }>;
+  x: number;
+  y: number;
+  opacity: number;
+  fontSize: number;
+  fontFamily: string;
+  textWidth: number;
+}
+
+function drawStandaloneCallouts(
+  ctx: CanvasRenderingContext2D,
+  items: { layer: Extract<MotionLayer, { shape: "text" }>; x: number; y: number; opacity: number }[],
+) {
+  if (!items.length) return;
   const maxW = MOTION_WIDTH - 48;
-  const maxAllowedSize = y <= 92 ? 28 : 22;
-  let fontSize = Math.min(layer.size, maxAllowedSize);
-  const fontFamily = isTelemetry ? MONO_FONT : SANS_FONT;
-  ctx.font = `600 ${fontSize}px ${fontFamily}`;
-  while (fontSize > 13 && ctx.measureText(layer.label).width > maxW) {
-    fontSize -= 1;
+
+  const callouts: StandaloneCallout[] = items.map((item) => {
+    const isTelemetry = /^[A-Z0-9_ ]+:\s/.test(item.layer.label);
+    const fontFamily = isTelemetry ? MONO_FONT : SANS_FONT;
+    let fontSize = Math.min(item.layer.size, item.y <= 92 ? 26 : 20);
     ctx.font = `600 ${fontSize}px ${fontFamily}`;
-  }
-  const textWidth = Math.min(maxW, ctx.measureText(layer.label).width);
-  const clampedX = Math.max(24, Math.min(x, MOTION_WIDTH - 24 - textWidth));
-  const clampedY = Math.max(24, Math.min(y, MOTION_HEIGHT - 22));
+    while (fontSize > 13 && ctx.measureText(item.layer.label).width > maxW) {
+      fontSize -= 1;
+      ctx.font = `600 ${fontSize}px ${fontFamily}`;
+    }
+    const textWidth = Math.min(maxW, ctx.measureText(item.layer.label).width);
+    const clampedX = Math.max(24, Math.min(item.x, MOTION_WIDTH - 24 - textWidth));
+    const clampedY = Math.max(24, Math.min(item.y, MOTION_HEIGHT - 22));
+    return {
+      layer: item.layer,
+      x: clampedX,
+      y: clampedY,
+      opacity: item.opacity,
+      fontSize,
+      fontFamily,
+      textWidth,
+    };
+  });
 
-  if (clampedY > 92) {
-    roundedRectPath(
-      ctx,
-      clampedX - 10,
-      clampedY - fontSize * 0.72,
-      textWidth + 20,
-      fontSize * 1.44,
-      8,
-    );
-    ctx.fillStyle = "rgba(16, 21, 23, 0.84)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(139, 146, 147, 0.22)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
+  // Sort by row band then left-to-right to resolve any horizontal collisions
+  callouts.sort((a, b) => a.y - b.y || a.x - b.x);
+  for (let i = 1; i < callouts.length; i++) {
+    const prev = callouts[i - 1];
+    const curr = callouts[i];
+    const yDiff = Math.abs(curr.y - prev.y);
+    const prevRight = prev.x + prev.textWidth + 14;
+    const currLeft = curr.x - 10;
+    if (yDiff < 36 && currLeft < prevRight) {
+      // First see if shrinking both to 15px allows clean side-by-side layout
+      let fittedSideBySide = false;
+      for (const trySize of [16, 15, 14]) {
+        ctx.font = `600 ${trySize}px ${prev.fontFamily}`;
+        const w1 = ctx.measureText(prev.layer.label).width;
+        ctx.font = `600 ${trySize}px ${curr.fontFamily}`;
+        const w2 = ctx.measureText(curr.layer.label).width;
+        if (w1 + w2 + 52 <= MOTION_WIDTH - 48) {
+          prev.fontSize = trySize;
+          prev.textWidth = w1;
+          prev.x = 24;
+          curr.fontSize = trySize;
+          curr.textWidth = w2;
+          curr.x = MOTION_WIDTH - 24 - w2;
+          curr.y = prev.y;
+          fittedSideBySide = true;
+          break;
+        }
+      }
+      if (!fittedSideBySide) {
+        if (curr.y > 420 && prev.y - 38 >= 32) {
+          prev.y -= 38;
+        } else {
+          curr.y = Math.min(MOTION_HEIGHT - 22, prev.y + 38);
+        }
+      }
+    }
   }
 
-  ctx.fillStyle = layer.tone === "neutral" ? INK_PRIMARY : palette.ink;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText(layer.label, clampedX, clampedY - fontSize * 0.08, maxW);
+  for (const c of callouts) {
+    const palette = MOTION_PALETTE[c.layer.tone] ?? MOTION_PALETTE.neutral;
+    ctx.save();
+    ctx.globalAlpha = c.opacity;
+    if (c.y > 92) {
+      roundedRectPath(
+        ctx,
+        c.x - 10,
+        c.y - c.fontSize * 0.72,
+        c.textWidth + 20,
+        c.fontSize * 1.44,
+        8,
+      );
+      ctx.fillStyle = "rgba(16, 21, 23, 0.88)";
+      ctx.fill();
+      ctx.strokeStyle = c.layer.tone === "neutral" ? "rgba(139, 146, 147, 0.24)" : palette.glow;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.font = `600 ${c.fontSize}px ${c.fontFamily}`;
+    ctx.fillStyle = c.layer.tone === "neutral" ? INK_PRIMARY : palette.ink;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(c.layer.label, c.x, c.y - c.fontSize * 0.08, maxW);
+    ctx.restore();
+  }
 }
 
 export function hitTestMotionLayer(
@@ -709,7 +1049,14 @@ export function drawMotion(
   options?: DrawMotionOptions,
 ) {
   drawStageBackdrop(ctx);
+  drawTrajectoryRails(ctx, studio);
   const analysis = analyzeMotionScene(studio);
+  const standaloneCallouts: {
+    layer: Extract<MotionLayer, { shape: "text" }>;
+    x: number;
+    y: number;
+    opacity: number;
+  }[] = [];
 
   studio.layers.forEach((layer, index) => {
     const { x, y, opacity } = motionPosition(layer, progress);
@@ -718,9 +1065,6 @@ export function drawMotion(
     const palette = MOTION_PALETTE[layer.tone] ?? MOTION_PALETTE.neutral;
     const highlighted = options?.highlightIndex === index;
 
-    ctx.save();
-    ctx.globalAlpha = opacity;
-
     if (layer.shape === "text") {
       const placement = analysis.textPlacements.get(index) ?? {
         mode: "standalone",
@@ -728,18 +1072,26 @@ export function drawMotion(
         rowIndex: 0,
         rowCount: 1,
       };
-      drawStyledText(ctx, layer, placement, studio, progress, x, y, opacity);
+      if (placement.mode === "standalone") {
+        standaloneCallouts.push({ layer, x, y, opacity });
+        return;
+      }
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      drawHostedText(ctx, layer, placement, studio, progress, x, y, opacity);
       ctx.restore();
       return;
     }
 
+    ctx.save();
+    ctx.globalAlpha = opacity;
     ctx.translate(x, y);
     switch (layer.shape) {
       case "circle":
-        drawStyledCircle(ctx, layer, palette, highlighted);
+        drawStyledCircle(ctx, layer, index, analysis, palette, highlighted);
         break;
       case "rect":
-        drawStyledRect(ctx, layer, analysis.rectRoles.get(index) ?? "entity", palette, highlighted);
+        drawStyledRect(ctx, layer, index, analysis, palette, highlighted, progress, options);
         break;
       case "path":
         drawStyledPath(ctx, layer, palette, opacity);
@@ -747,6 +1099,8 @@ export function drawMotion(
     }
     ctx.restore();
   });
+
+  drawStandaloneCallouts(ctx, standaloneCallouts);
 
   if (image && studio.assetArea) {
     const { x, y, width, height } = studio.assetArea;
@@ -779,7 +1133,7 @@ function paintVideoFrame(ctx: CanvasRenderingContext2D, lesson: Lesson, time: nu
   const studio = beat.scene?.studio;
   if (studio?.kind !== "motion") return;
   const image = images[beat.id];
-  drawMotion(ctx, studio, progress, image);
+  drawMotion(ctx, studio, progress, image, { title: beat.title, caption: beat.scene?.caption });
   ctx.fillStyle = STAGE_BG;
   ctx.fillRect(0, MOTION_HEIGHT, MOTION_WIDTH, CAPTION_HEIGHT);
   ctx.strokeStyle = "#2a3032";
