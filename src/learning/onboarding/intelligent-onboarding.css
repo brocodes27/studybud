@@ -15,6 +15,7 @@
   --coral: #e48d72;
 
   min-height: 100vh;
+  overflow-x: clip;
   background: var(--paper);
   color: var(--ink);
   font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
@@ -350,6 +351,7 @@
 }
 
 .selected-skills-tray {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -626,6 +628,7 @@
 
 .concept-chip-row,
 .starter-chip-row {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1448,4 +1451,48 @@
   .curve-dial-sweep {
     transition: none !important;
   }
+}
+
+/* Gliding surface compatibility on selectable cards and pills */
+.segmented-list button.aui-selectable-item.is-selected,
+.minutes-pills button.aui-selectable-item.is-selected,
+.timeline-pills button.aui-selectable-item.is-selected,
+.proficiency-row.aui-selectable-item.is-selected,
+.objective-row.aui-selectable-item.is-selected,
+.synth-module-col.aui-selectable-item.is-highlighted {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.minutes-pills button.aui-selectable-item.is-selected,
+.timeline-pills button.aui-selectable-item.is-selected {
+  color: var(--mint);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .domain-row:hover,
+  .segmented-list button:hover,
+  .proficiency-row:hover,
+  .objective-row:hover,
+  .minutes-pills button:hover,
+  .timeline-pills button:hover {
+    border-color: var(--muted);
+  }
+}
+
+/* View Transitions circular theme wipe (animate-ui ThemeToggler) */
+::view-transition-old(root),
+::view-transition-new(root),
+:root:active-view-transition-type(animate-ui-theme)::view-transition-old(root),
+:root:active-view-transition-type(animate-ui-theme)::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
 }

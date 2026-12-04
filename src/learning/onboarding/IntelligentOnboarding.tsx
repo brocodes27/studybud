@@ -43,6 +43,30 @@ import {
   saveOnboardingAndBuildPath,
   submitPlacementQuiz,
 } from "./onboardingApi";
+import {
+  AnimatePresence,
+  AnimateUIProvider,
+  CelebrationParticles,
+  CountingNumber,
+  DisclosurePanel,
+  GlidingHighlightSurface,
+  OnboardingFormSteps,
+  PopCheck,
+  PressableChoice,
+  ReducedMotionConfig,
+  SlidingNumber,
+  StaggerGroup,
+  StaggerItem,
+  StatusButton,
+  SwapText,
+  ThemeWipeButton,
+  motion,
+  spring,
+  transition as auiTransition,
+  blur as auiBlur,
+  useShake,
+} from "./animateUiMotion";
+import "./onboarding-shared.css";
 import "./intelligent-onboarding.css";
 
 const TIMELINE_OPTIONS: readonly {
@@ -69,6 +93,16 @@ const STAGE_LABELS = [
 export const PENDING_PATH_LAUNCH_KEY = "curve.pendingPathLessonLaunch.v1";
 
 export function IntelligentOnboarding() {
+  return (
+    <AnimateUIProvider tempo={1}>
+      <ReducedMotionConfig>
+        <IntelligentOnboardingInner />
+      </ReducedMotionConfig>
+    </AnimateUIProvider>
+  );
+}
+
+function IntelligentOnboardingInner() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -76,7 +110,10 @@ export function IntelligentOnboarding() {
 
   const [lightTheme, setLightTheme] = useState(false);
   const [loadingInitial, setLoadingInitial] = useState(true);
-  const [stage, setStage] = useState(0);
+  const [{ stage, direction }, setStageState] = useState<{
+    stage: number;
+    direction: 1 | -1;
+  }>({ stage: 0, direction: 1 });
 
   // Stage 0: Skills & Subjects
   const [skills, setSkills] = useState<string[]>(["Computer Science & AI"]);
@@ -124,6 +161,16 @@ export function IntelligentOnboarding() {
   const [existingPathId, setExistingPathId] = useState<string | undefined>(undefined);
   const [selectedSynthModule, setSelectedSynthModule] = useState<number>(0);
 
+  const [skillFormScope, shakeSkillForm] = useShake<HTMLFormElement>();
+  const [outcomeScope, shakeOutcome] = useShake<HTMLTextAreaElement>();
+
+  const setStageDirect = (next: number) => {
+    setStageState((prev) => ({
+      stage: next,
+      direction: next >= prev.stage ? 1 : -1,
+    }));
+  };
+
   useEffect(() => {
     let cancelled = false;
     setLoadingInitial(true);
@@ -150,7 +197,7 @@ export function IntelligentOnboarding() {
       }
       setLoadingInitial(false);
       if (startInQuiz && state.profile) {
-        setStage(4);
+        setStageState({ stage: 4, direction: 1 });
         void launchQuiz(state.profile);
       }
     });
@@ -225,7 +272,10 @@ export function IntelligentOnboarding() {
   function addCustomSkill(event: FormEvent) {
     event.preventDefault();
     const clean = customSkill.trim().slice(0, 80);
-    if (!clean) return;
+    if (!clean) {
+      shakeSkillForm();
+      return;
+    }
     if (!skills.some((s) => s.toLowerCase() === clean.toLowerCase())) {
       setSkills((prev) => [...prev.slice(0, 5), clean]);
     }
@@ -286,15 +336,17 @@ export function IntelligentOnboarding() {
     if (next > stage) {
       if (stage === 0 && (!skills.length || !primarySubject.trim())) {
         setError("Choose or add at least one skill or subject.");
+        shakeSkillForm();
         return;
       }
       if (stage === 3 && desiredOutcome.trim().length < 4) {
         setError("Add a brief learning goal or pick one of the outcome starters.");
+        shakeOutcome();
         return;
       }
     }
     if (next < 4) setQuizActive(false);
-    setStage(next);
+    setStageDirect(next);
   }
 
   async function launchQuiz(explicitProfile?: IntelligentOnboardingProfile) {
@@ -330,7 +382,7 @@ export function IntelligentOnboarding() {
       setBuiltTier(tier);
       setQuizActive(false);
       setSelectedSynthModule(0);
-      setStage(5);
+      setStageDirect(5);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Could not generate your learning path.",
@@ -402,6 +454,10 @@ export function IntelligentOnboarding() {
       ? TIER_METADATA[builtTier].shortLabel
       : PROFICIENCY_LEVELS.find((p) => p.id === proficiency)?.label || "";
 
+  const totalBuiltLessons = builtPath
+    ? builtPath.modules.reduce((n, m) => n + m.lessons.length, 0)
+    : 0;
+
   return (
     <div className={`onboarding-shell ${lightTheme ? "reference-light" : ""}`}>
       <header className="onboarding-topbar">
@@ -418,19 +474,19 @@ export function IntelligentOnboarding() {
             onSelectStep={(nextStep) => goStage(nextStep)}
           />
           <span className="onboarding-step-caption">
-            {stage + 1}/6 · {STAGE_LABELS[stage]}
+            <SlidingNumber value={stage + 1} />/6 ·{" "}
+            <SwapText text={STAGE_LABELS[stage]} />
           </span>
         </div>
 
         <div className="onboarding-top-actions">
-          <button
-            type="button"
+          <ThemeWipeButton
+            lightTheme={lightTheme}
+            onToggle={() => setLightTheme((v) => !v)}
             className="onboarding-icon-btn"
-            aria-label={lightTheme ? "Use dark theme" : "Use light theme"}
-            onClick={() => setLightTheme((v) => !v)}
-          >
-            {lightTheme ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
+            sunIcon={<Sun size={16} />}
+            moonIcon={<Moon size={16} />}
+          />
           <Link to="/" className="onboarding-ghost-btn">
             Workspace
           </Link>
@@ -444,19 +500,33 @@ export function IntelligentOnboarding() {
             <span>Preparing your notebook…</span>
           </div>
         ) : stage === 5 && builtPath ? (
-          <section className="onboarding-synthesis-stage curve-fade-enter" aria-live="polite">
+          <motion.section
+            key="stage-5-synthesis"
+            className="onboarding-synthesis-stage"
+            aria-live="polite"
+            initial={{ opacity: 0, filter: auiBlur.panel, y: 12 }}
+            animate={{
+              opacity: 1,
+              filter: "blur(0px)",
+              y: 0,
+              transition: auiTransition.panelIn,
+            }}
+          >
             <div className="synthesis-head">
               <div>
-                <p className="editorial-meta">
+                <p className="editorial-meta aui-celebration-anchor">
+                  <CelebrationParticles />
                   Personalized learning path · Auto-Adapt {TIER_METADATA[builtTier].shortLabel}
                 </p>
-                <h1>{builtPath.title}</h1>
+                <h1 tabIndex={-1} data-step-focus="">
+                  {builtPath.title}
+                </h1>
                 <p className="stage-subtitle">{builtPath.summary}</p>
               </div>
               <div className="synthesis-meta-list">
                 <span>
-                  {builtPath.modules.length} modules ·{" "}
-                  {builtPath.modules.reduce((n, m) => n + m.lessons.length, 0)} lessons
+                  <CountingNumber value={builtPath.modules.length} /> modules ·{" "}
+                  <CountingNumber value={totalBuiltLessons} /> lessons
                 </span>
                 {builtPath.status === "provisional" && (
                   <span className="synth-provisional-note">
@@ -474,622 +544,819 @@ export function IntelligentOnboarding() {
               />
             </div>
 
-            <div className="synthesis-modules-grid">
-              {builtPath.modules.map((mod, mIdx) => (
-                <article
-                  key={mod.id}
-                  className={`synth-module-col ${selectedSynthModule === mIdx ? "is-highlighted" : ""}`}
-                >
-                  <div className="synth-module-head">
-                    <span>Module {mod.order}</span>
-                    <small>Target L{mod.targetTier}</small>
-                  </div>
-                  <h3>{mod.title}</h3>
-                  <p>{mod.theme}</p>
-                  <ul>
-                    {mod.lessons.map((l) => (
-                      <li key={l.id} className={`status-${l.status}`}>
-                        <span className="dot" />
-                        <span>{l.title}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </article>
-              ))}
-            </div>
+            <StaggerGroup className="synthesis-modules-grid">
+              {builtPath.modules.map((mod, mIdx) => {
+                const isSelected = selectedSynthModule === mIdx;
+                return (
+                  <StaggerItem key={mod.id}>
+                    <motion.article
+                      className={`synth-module-col aui-selectable-item ${isSelected ? "is-highlighted" : ""}`}
+                      onClick={() => setSelectedSynthModule(mIdx)}
+                      whileTap={{ transform: "scale(0.985)" }}
+                      transition={spring.press}
+                    >
+                      {isSelected && (
+                        <GlidingHighlightSurface
+                          layoutId="onb-synth-module"
+                          className="aui-gliding-card"
+                        />
+                      )}
+                      <div className="aui-item-content">
+                        <div className="synth-module-head">
+                          <span>Module {mod.order}</span>
+                          <small>Target L{mod.targetTier}</small>
+                        </div>
+                        <h3>{mod.title}</h3>
+                        <p>{mod.theme}</p>
+                        <ul>
+                          {mod.lessons.map((l) => (
+                            <li key={l.id} className={`status-${l.status}`}>
+                              <span className="dot" />
+                              <span>{l.title}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </motion.article>
+                  </StaggerItem>
+                );
+              })}
+            </StaggerGroup>
 
             <div className="synthesis-actions">
-              <button
-                type="button"
+              <StatusButton
                 className="onboarding-primary-btn"
+                label="Launch Lesson 1 now →"
+                shine
                 onClick={launchFirstLesson}
-              >
-                Launch Lesson 1 now →
-              </button>
-              <button
+              />
+              <PressableChoice
                 type="button"
+                surface="button"
                 className="onboarding-secondary-btn"
                 onClick={() => navigate("/paths")}
               >
                 Open structured path
-              </button>
+              </PressableChoice>
             </div>
-          </section>
+          </motion.section>
         ) : (
           <div className="onboarding-split-layout">
             <aside className="onboarding-apparatus-col">
-              <OnboardingSceneSvg
-                step={stage}
-                primarySubject={matchedDomain?.id ?? "custom"}
-                customSubject={primarySubject}
-                interests={interests}
-                proficiency={proficiency}
-                existingKnowledgeCount={existingKnowledge.length}
-                preferredModalities={preferredModalities}
-                explanationOrder={explanationOrder}
-                feedbackTone={feedbackTone}
-                dailyMinutes={dailyMinutes}
-                objectiveType={objectiveType}
-                targetTimeline={targetTimeline}
-                quizActive={quizActive}
-              />
+              <motion.div
+                key={`scene-${stage}-${quizActive ? "quiz" : "idle"}`}
+                initial={{ opacity: 0.72, filter: auiBlur.icon }}
+                animate={{
+                  opacity: 1,
+                  filter: "blur(0px)",
+                  transition: auiTransition.reveal,
+                }}
+              >
+                <OnboardingSceneSvg
+                  step={stage}
+                  primarySubject={matchedDomain?.id ?? "custom"}
+                  customSubject={primarySubject}
+                  interests={interests}
+                  proficiency={proficiency}
+                  existingKnowledgeCount={existingKnowledge.length}
+                  preferredModalities={preferredModalities}
+                  explanationOrder={explanationOrder}
+                  feedbackTone={feedbackTone}
+                  dailyMinutes={dailyMinutes}
+                  objectiveType={objectiveType}
+                  targetTimeline={targetTimeline}
+                  quizActive={quizActive}
+                />
+              </motion.div>
               <div className="apparatus-caption-row">
-                <em>{primarySubject}</em>
-                <span>{tierShort}</span>
+                <em>
+                  <SwapText text={primarySubject} />
+                </em>
+                <span>
+                  <SwapText text={tierShort} />
+                </span>
               </div>
             </aside>
 
             <section className="onboarding-controls-col" aria-live="polite">
-              {stage === 0 && (
-                <div key="stage-0" className="stage-content curve-fade-enter">
-                  <h1>What do you want to master?</h1>
-                  <p className="stage-subtitle">
-                    Select up to six disciplines or type any topic. Mark your primary
-                    focus so Curve anchors your opening pathway around it.
-                  </p>
+              <OnboardingFormSteps stepKey={stage} direction={direction}>
+                {stage === 0 && (
+                  <div className="stage-content">
+                    <h1 tabIndex={-1} data-step-focus="">
+                      What do you want to master?
+                    </h1>
+                    <p className="stage-subtitle">
+                      Select up to six disciplines or type any topic. Mark your primary
+                      focus so Curve anchors your opening pathway around it.
+                    </p>
 
-                  <div className="domain-grid">
-                    {CURATED_SKILL_DOMAINS.map((domain) => {
-                      const selected = skills.some(
-                        (s) => s.toLowerCase() === domain.label.toLowerCase(),
-                      );
-                      const isPrimary =
-                        primarySubject.toLowerCase() === domain.label.toLowerCase();
-                      return (
-                        <div
-                          key={domain.id}
-                          className={`domain-row ${selected ? "is-selected" : ""} ${isPrimary ? "is-primary" : ""}`}
-                        >
-                          <button
-                            type="button"
-                            className="domain-row-main"
-                            onClick={() => {
-                              toggleSkill(domain.label);
-                              if (!selected) setPrimarySubject(domain.label);
-                            }}
-                          >
-                            <span className="domain-glyph">
-                              <SubjectGlyphSvg subjectId={domain.id} size={22} />
-                            </span>
-                            <span className="domain-text">
-                              <strong>{domain.label}</strong>
-                              <small>{domain.tagline}</small>
-                            </span>
-                            {selected && (
-                              <span className="domain-selected-check">
-                                <AnimatedCheckSvg size={14} />
-                              </span>
-                            )}
-                          </button>
-
-                          {selected && (
-                            <button
-                              type="button"
-                              className={`primary-pin-btn ${isPrimary ? "is-lit" : ""}`}
-                              onClick={() => setPrimarySubject(domain.label)}
-                            >
-                              {isPrimary ? "Primary" : "Make primary"}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <form className="inline-chip-form" onSubmit={addCustomSkill}>
-                    <input
-                      type="text"
-                      value={customSkill}
-                      maxLength={80}
-                      onChange={(e) => setCustomSkill(e.target.value)}
-                      placeholder="Add a custom subject (e.g., Rust ownership, Jazz harmony)…"
-                      aria-label="Custom skill or subject"
-                    />
-                    <button type="submit" disabled={!customSkill.trim()}>
-                      Add & prioritize
-                    </button>
-                  </form>
-
-                  {skills.length > 0 && (
-                    <div className="selected-skills-tray">
-                      {skills.map((s) => {
+                    <StaggerGroup className="domain-grid">
+                      {CURATED_SKILL_DOMAINS.map((domain) => {
+                        const selected = skills.some(
+                          (s) => s.toLowerCase() === domain.label.toLowerCase(),
+                        );
                         const isPrimary =
-                          s.toLowerCase() === primarySubject.toLowerCase();
+                          primarySubject.toLowerCase() === domain.label.toLowerCase();
                         return (
-                          <span
-                            key={s}
-                            className={`skill-chip ${isPrimary ? "is-primary" : ""}`}
-                          >
-                            <button
-                              type="button"
-                              className="skill-chip-focus"
-                              onClick={() => setPrimarySubject(s)}
-                              title="Set as primary path"
+                          <StaggerItem key={domain.id}>
+                            <div
+                              className={`domain-row ${selected ? "is-selected" : ""} ${isPrimary ? "is-primary" : ""}`}
                             >
-                              {isPrimary ? "● " : ""}
-                              {s}
-                            </button>
-                            {skills.length > 1 && (
-                              <button
+                              <PressableChoice
                                 type="button"
-                                className="skill-chip-remove"
-                                aria-label={`Remove ${s}`}
-                                onClick={() => toggleSkill(s)}
+                                surface="card"
+                                className="domain-row-main"
+                                onClick={() => {
+                                  toggleSkill(domain.label);
+                                  if (!selected) setPrimarySubject(domain.label);
+                                }}
                               >
-                                ×
-                              </button>
-                            )}
-                          </span>
+                                <span className="domain-glyph">
+                                  <SubjectGlyphSvg subjectId={domain.id} size={22} />
+                                </span>
+                                <span className="domain-text">
+                                  <strong>{domain.label}</strong>
+                                  <small>{domain.tagline}</small>
+                                </span>
+                                <PopCheck
+                                  visible={selected}
+                                  className="domain-selected-check"
+                                >
+                                  <AnimatedCheckSvg size={14} />
+                                </PopCheck>
+                              </PressableChoice>
+
+                              <AnimatePresence initial={false}>
+                                {selected && (
+                                  <motion.button
+                                    key="primary-pin"
+                                    type="button"
+                                    className={`primary-pin-btn ${isPrimary ? "is-lit" : ""}`}
+                                    onClick={() => setPrimarySubject(domain.label)}
+                                    initial={{ opacity: 0, scale: 0.9, filter: auiBlur.icon }}
+                                    animate={{
+                                      opacity: 1,
+                                      scale: 1,
+                                      filter: "blur(0px)",
+                                      transition: spring.pop,
+                                    }}
+                                    exit={{
+                                      opacity: 0,
+                                      scale: 0.9,
+                                      filter: auiBlur.icon,
+                                      transition: auiTransition.popOut,
+                                    }}
+                                    whileTap={{ transform: "scale(0.95)" }}
+                                  >
+                                    <SwapText
+                                      text={isPrimary ? "Primary" : "Make primary"}
+                                      reserveOptions={["Primary", "Make primary"]}
+                                    />
+                                  </motion.button>
+                                )}
+                              </AnimatePresence>
+                            </div>
+                          </StaggerItem>
                         );
                       })}
-                    </div>
-                  )}
-                </div>
-              )}
+                    </StaggerGroup>
 
-              {stage === 1 && (
-                <div key="stage-1" className="stage-content curve-fade-enter">
-                  <h1>How does your mind click fastest?</h1>
-                  <p className="stage-subtitle">
-                    Curve weaves your outside interests into intuitions and selects the
-                    interactive formats that feel most natural to you.
-                  </p>
-
-                  <div className="preference-section">
-                    <label className="pref-label">
-                      Worlds you enjoy (analogy lenses)
-                    </label>
-                    <div className="interest-chip-grid">
-                      {CURATED_INTEREST_WORLDS.map((w) => {
-                        const active = interests.some(
-                          (i) => i.toLowerCase() === w.label.toLowerCase(),
-                        );
-                        return (
-                          <button
-                            key={w.id}
-                            type="button"
-                            className={`interest-pill ${active ? "is-selected" : ""}`}
-                            onClick={() => toggleInterest(w.label)}
-                          >
-                            <strong>{w.label}</strong>
-                            <small>{w.analogyExample}</small>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <form className="inline-chip-form compact" onSubmit={addCustomInterest}>
+                    <form
+                      ref={skillFormScope}
+                      className="inline-chip-form"
+                      onSubmit={addCustomSkill}
+                    >
                       <input
                         type="text"
-                        value={customInterest}
-                        maxLength={60}
-                        onChange={(e) => setCustomInterest(e.target.value)}
-                        placeholder="Add another lens (e.g., Cooking, Astronomy, Architecture)…"
-                        aria-label="Custom interest"
+                        value={customSkill}
+                        maxLength={80}
+                        onChange={(e) => setCustomSkill(e.target.value)}
+                        placeholder="Add a custom subject (e.g., Rust ownership, Jazz harmony)…"
+                        aria-label="Custom skill or subject"
                       />
-                      <button type="submit" disabled={!customInterest.trim()}>
-                        Add
-                      </button>
+                      <PressableChoice
+                        type="submit"
+                        surface="button"
+                        disabled={!customSkill.trim()}
+                      >
+                        Add & prioritize
+                      </PressableChoice>
                     </form>
-                  </div>
 
-                  <div className="preference-section">
-                    <label className="pref-label">Preferred interactive formats</label>
-                    <div className="modality-grid">
-                      {MODALITY_OPTIONS.map((mod) => {
-                        const active = preferredModalities.includes(mod.id);
+                    {skills.length > 0 && (
+                      <div className="selected-skills-tray">
+                        <AnimatePresence mode="popLayout" initial={false}>
+                          {skills.map((s) => {
+                            const isPrimary =
+                              s.toLowerCase() === primarySubject.toLowerCase();
+                            return (
+                              <motion.span
+                                key={s}
+                                layout="position"
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{
+                                  opacity: 1,
+                                  y: 0,
+                                  transition: { ...spring.reflow, opacity: auiTransition.fade },
+                                }}
+                                exit={{
+                                  opacity: 0,
+                                  scale: 0.94,
+                                  transition: auiTransition.popOut,
+                                }}
+                                transition={spring.reflow}
+                                className={`skill-chip ${isPrimary ? "is-primary" : ""}`}
+                              >
+                                <button
+                                  type="button"
+                                  className="skill-chip-focus"
+                                  onClick={() => setPrimarySubject(s)}
+                                  title="Set as primary path"
+                                >
+                                  {isPrimary ? "● " : ""}
+                                  {s}
+                                </button>
+                                {skills.length > 1 && (
+                                  <button
+                                    type="button"
+                                    className="skill-chip-remove"
+                                    aria-label={`Remove ${s}`}
+                                    onClick={() => toggleSkill(s)}
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </motion.span>
+                            );
+                          })}
+                        </AnimatePresence>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {stage === 1 && (
+                  <div className="stage-content">
+                    <h1 tabIndex={-1} data-step-focus="">
+                      How does your mind click fastest?
+                    </h1>
+                    <p className="stage-subtitle">
+                      Curve weaves your outside interests into intuitions and selects the
+                      interactive formats that feel most natural to you.
+                    </p>
+
+                    <div className="preference-section">
+                      <label className="pref-label">
+                        Worlds you enjoy (analogy lenses)
+                      </label>
+                      <div className="interest-chip-grid">
+                        {CURATED_INTEREST_WORLDS.map((w) => {
+                          const active = interests.some(
+                            (i) => i.toLowerCase() === w.label.toLowerCase(),
+                          );
+                          return (
+                            <PressableChoice
+                              key={w.id}
+                              type="button"
+                              surface="card"
+                              className={`interest-pill ${active ? "is-selected" : ""}`}
+                              onClick={() => toggleInterest(w.label)}
+                            >
+                              <strong>{w.label}</strong>
+                              <small>{w.analogyExample}</small>
+                            </PressableChoice>
+                          );
+                        })}
+                      </div>
+                      <form className="inline-chip-form compact" onSubmit={addCustomInterest}>
+                        <input
+                          type="text"
+                          value={customInterest}
+                          maxLength={60}
+                          onChange={(e) => setCustomInterest(e.target.value)}
+                          placeholder="Add another lens (e.g., Cooking, Astronomy, Architecture)…"
+                          aria-label="Custom interest"
+                        />
+                        <PressableChoice
+                          type="submit"
+                          surface="button"
+                          disabled={!customInterest.trim()}
+                        >
+                          Add
+                        </PressableChoice>
+                      </form>
+                    </div>
+
+                    <div className="preference-section">
+                      <label className="pref-label">Preferred interactive formats</label>
+                      <div className="modality-grid">
+                        {MODALITY_OPTIONS.map((mod) => {
+                          const active = preferredModalities.includes(mod.id);
+                          return (
+                            <PressableChoice
+                              key={mod.id}
+                              type="button"
+                              surface="card"
+                              className={`modality-row ${active ? "is-selected" : ""}`}
+                              onClick={() => toggleModality(mod.id)}
+                            >
+                              <span className="modality-check">
+                                <PopCheck visible={active}>
+                                  <AnimatedCheckSvg size={13} />
+                                </PopCheck>
+                              </span>
+                              <span>
+                                <strong>{mod.label}</strong>
+                                <small>{mod.detail}</small>
+                              </span>
+                            </PressableChoice>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="preference-split-row">
+                      <div>
+                        <label className="pref-label">Explanation sequence</label>
+                        <div className="segmented-list aui-highlight-group">
+                          {EXPLANATION_ORDER_OPTIONS.map((opt) => {
+                            const selected = explanationOrder === opt.id;
+                            return (
+                              <PressableChoice
+                                key={opt.id}
+                                type="button"
+                                surface="card"
+                                className={`aui-selectable-item ${selected ? "is-selected" : ""}`}
+                                onClick={() => setExplanationOrder(opt.id)}
+                              >
+                                {selected && (
+                                  <GlidingHighlightSurface layoutId="onb-explanation-order" />
+                                )}
+                                <span className="aui-item-content">
+                                  <strong>{opt.label}</strong>
+                                  <small>{opt.detail}</small>
+                                </span>
+                              </PressableChoice>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="pref-label">Feedback tone & pace</label>
+                        <div className="segmented-list aui-highlight-group">
+                          {FEEDBACK_TONE_OPTIONS.map((opt) => {
+                            const selected = feedbackTone === opt.id;
+                            return (
+                              <PressableChoice
+                                key={opt.id}
+                                type="button"
+                                surface="card"
+                                className={`aui-selectable-item ${selected ? "is-selected" : ""}`}
+                                onClick={() => setFeedbackTone(opt.id)}
+                              >
+                                {selected && (
+                                  <GlidingHighlightSurface layoutId="onb-feedback-tone" />
+                                )}
+                                <span className="aui-item-content">
+                                  <strong>{opt.label}</strong>
+                                  <small>{opt.detail}</small>
+                                </span>
+                              </PressableChoice>
+                            );
+                          })}
+                        </div>
+
+                        <div
+                          className="minutes-row"
+                          role="group"
+                          aria-label="Daily study minutes"
+                        >
+                          <span>
+                            Session pace · <SlidingNumber value={dailyMinutes} />m
+                          </span>
+                          <div className="minutes-pills aui-highlight-group">
+                            {MINUTES_OPTIONS.map((mins) => {
+                              const selected = dailyMinutes === mins;
+                              return (
+                                <PressableChoice
+                                  key={mins}
+                                  type="button"
+                                  surface="button"
+                                  className={`aui-selectable-item ${selected ? "is-selected" : ""}`}
+                                  onClick={() => setDailyMinutes(mins)}
+                                >
+                                  {selected && (
+                                    <GlidingHighlightSurface
+                                      layoutId="onb-daily-minutes"
+                                      className="aui-gliding-pill"
+                                    />
+                                  )}
+                                  <span className="aui-item-content">{mins}m</span>
+                                </PressableChoice>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {stage === 2 && (
+                  <div className="stage-content">
+                    <h1 tabIndex={-1} data-step-focus="">
+                      Where are you starting in {primarySubject}?
+                    </h1>
+                    <p className="stage-subtitle">
+                      Honest placement keeps Curve from repeating fundamentals you already
+                      command or jumping past crucial prerequisites.
+                    </p>
+
+                    <div className="proficiency-list aui-highlight-group">
+                      {PROFICIENCY_LEVELS.map((lvl) => {
+                        const selected = proficiency === lvl.id;
                         return (
-                          <button
-                            key={mod.id}
+                          <PressableChoice
+                            key={lvl.id}
                             type="button"
-                            className={`modality-row ${active ? "is-selected" : ""}`}
-                            onClick={() => toggleModality(mod.id)}
+                            surface="card"
+                            className={`proficiency-row aui-selectable-item ${selected ? "is-selected" : ""}`}
+                            onClick={() => setProficiency(lvl.id)}
                           >
-                            <span className="modality-check">
-                              {active && <AnimatedCheckSvg size={13} />}
+                            {selected && (
+                              <GlidingHighlightSurface layoutId="onb-proficiency-card" />
+                            )}
+                            <span className="aui-item-content">
+                              <div className="prof-row-top">
+                                <strong>{lvl.label}</strong>
+                                <span
+                                  className={`prof-rule-note ${lvl.id === "fresh" ? "is-optional" : "is-mandatory"}`}
+                                >
+                                  {lvl.badge}
+                                </span>
+                              </div>
+                              <p>{lvl.detail}</p>
+                              <small className="prof-quiz-rule">{lvl.quizRule}</small>
                             </span>
-                            <span>
-                              <strong>{mod.label}</strong>
-                              <small>{mod.detail}</small>
-                            </span>
-                          </button>
+                          </PressableChoice>
                         );
                       })}
                     </div>
-                  </div>
 
-                  <div className="preference-split-row">
-                    <div>
-                      <label className="pref-label">Explanation sequence</label>
-                      <div className="segmented-list">
-                        {EXPLANATION_ORDER_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className={explanationOrder === opt.id ? "is-selected" : ""}
-                            onClick={() => setExplanationOrder(opt.id)}
-                          >
-                            <strong>{opt.label}</strong>
-                            <small>{opt.detail}</small>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="pref-label">Feedback tone & pace</label>
-                      <div className="segmented-list">
-                        {FEEDBACK_TONE_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className={feedbackTone === opt.id ? "is-selected" : ""}
-                            onClick={() => setFeedbackTone(opt.id)}
-                          >
-                            <strong>{opt.label}</strong>
-                            <small>{opt.detail}</small>
-                          </button>
-                        ))}
-                      </div>
-
-                      <div
-                        className="minutes-row"
-                        role="group"
-                        aria-label="Daily study minutes"
-                      >
-                        <span>Session pace</span>
-                        <div className="minutes-pills">
-                          {MINUTES_OPTIONS.map((mins) => (
-                            <button
-                              key={mins}
-                              type="button"
-                              className={dailyMinutes === mins ? "is-selected" : ""}
-                              onClick={() => setDailyMinutes(mins)}
-                            >
-                              {mins}m
-                            </button>
-                          ))}
+                    <DisclosurePanel open={proficiency !== "fresh"}>
+                      <div className="existing-knowledge-section">
+                        <label className="pref-label">
+                          Concepts you already handle comfortably in {primarySubject}
+                        </label>
+                        <div className="concept-chip-row">
+                          <AnimatePresence mode="popLayout" initial={false}>
+                            {activeDomainSpec.concepts.map((c) => {
+                              const active = existingKnowledge.includes(c);
+                              return (
+                                <PressableChoice
+                                  key={c}
+                                  type="button"
+                                  surface="button"
+                                  className={`concept-pill ${active ? "is-selected" : ""}`}
+                                  onClick={() => toggleKnowledgeConcept(c)}
+                                >
+                                  <PopCheck visible={active}>
+                                    <AnimatedCheckSvg size={12} />
+                                  </PopCheck>
+                                  <span>{c}</span>
+                                </PressableChoice>
+                              );
+                            })}
+                            {existingKnowledge
+                              .filter((c) => !activeDomainSpec.concepts.includes(c))
+                              .map((c) => (
+                                <motion.button
+                                  key={c}
+                                  layout="position"
+                                  type="button"
+                                  initial={{ opacity: 0, y: 6 }}
+                                  animate={{
+                                    opacity: 1,
+                                    y: 0,
+                                    transition: spring.reflow,
+                                  }}
+                                  exit={{
+                                    opacity: 0,
+                                    scale: 0.94,
+                                    transition: auiTransition.popOut,
+                                  }}
+                                  whileTap={{ transform: "scale(0.97)" }}
+                                  className="concept-pill is-selected"
+                                  onClick={() => toggleKnowledgeConcept(c)}
+                                >
+                                  <AnimatedCheckSvg size={12} />
+                                  <span>{c}</span>
+                                </motion.button>
+                              ))}
+                          </AnimatePresence>
                         </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {stage === 2 && (
-                <div key="stage-2" className="stage-content curve-fade-enter">
-                  <h1>Where are you starting in {primarySubject}?</h1>
-                  <p className="stage-subtitle">
-                    Honest placement keeps Curve from repeating fundamentals you already
-                    command or jumping past crucial prerequisites.
-                  </p>
-
-                  <div className="proficiency-list">
-                    {PROFICIENCY_LEVELS.map((lvl) => {
-                      const selected = proficiency === lvl.id;
-                      return (
-                        <button
-                          key={lvl.id}
-                          type="button"
-                          className={`proficiency-row ${selected ? "is-selected" : ""}`}
-                          onClick={() => setProficiency(lvl.id)}
-                        >
-                          <div className="prof-row-top">
-                            <strong>{lvl.label}</strong>
-                            <span
-                              className={`prof-rule-note ${lvl.id === "fresh" ? "is-optional" : "is-mandatory"}`}
-                            >
-                              {lvl.badge}
-                            </span>
-                          </div>
-                          <p>{lvl.detail}</p>
-                          <small className="prof-quiz-rule">{lvl.quizRule}</small>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {proficiency !== "fresh" && (
-                    <div className="existing-knowledge-section">
-                      <label className="pref-label">
-                        Concepts you already handle comfortably in {primarySubject}
-                      </label>
-                      <div className="concept-chip-row">
-                        {activeDomainSpec.concepts.map((c) => {
-                          const active = existingKnowledge.includes(c);
-                          return (
-                            <button
-                              key={c}
-                              type="button"
-                              className={`concept-pill ${active ? "is-selected" : ""}`}
-                              onClick={() => toggleKnowledgeConcept(c)}
-                            >
-                              {active && <AnimatedCheckSvg size={12} />}
-                              <span>{c}</span>
-                            </button>
-                          );
-                        })}
-                        {existingKnowledge
-                          .filter((c) => !activeDomainSpec.concepts.includes(c))
-                          .map((c) => (
-                            <button
-                              key={c}
-                              type="button"
-                              className="concept-pill is-selected"
-                              onClick={() => toggleKnowledgeConcept(c)}
-                            >
-                              <AnimatedCheckSvg size={12} />
-                              <span>{c}</span>
-                            </button>
-                          ))}
-                      </div>
-                      <form className="inline-chip-form compact" onSubmit={addCustomConcept}>
-                        <input
-                          type="text"
-                          value={customConcept}
-                          maxLength={80}
-                          onChange={(e) => setCustomConcept(e.target.value)}
-                          placeholder="Add a specific topic you already know…"
+                        <form className="inline-chip-form compact" onSubmit={addCustomConcept}>
+                          <input
+                            type="text"
+                            value={customConcept}
+                            maxLength={80}
+                            onChange={(e) => setCustomConcept(e.target.value)}
+                            placeholder="Add a specific topic you already know…"
+                          />
+                          <PressableChoice
+                            type="submit"
+                            surface="button"
+                            disabled={!customConcept.trim()}
+                          >
+                            Add
+                          </PressableChoice>
+                        </form>
+                        <textarea
+                          rows={2}
+                          maxLength={500}
+                          value={existingNotes}
+                          onChange={(e) => setExistingNotes(e.target.value)}
+                          placeholder="Optional context: courses taken, projects built, or gaps you've noticed…"
+                          aria-label="Additional background context"
+                          className="onboarding-textarea"
                         />
-                        <button type="submit" disabled={!customConcept.trim()}>
-                          Add
-                        </button>
-                      </form>
-                      <textarea
-                        rows={2}
-                        maxLength={500}
-                        value={existingNotes}
-                        onChange={(e) => setExistingNotes(e.target.value)}
-                        placeholder="Optional context: courses taken, projects built, or gaps you've noticed…"
-                        aria-label="Additional background context"
-                        className="onboarding-textarea"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {stage === 3 && (
-                <div key="stage-3" className="stage-content curve-fade-enter">
-                  <h1>What does success look like?</h1>
-                  <p className="stage-subtitle">
-                    Name your goal so every interactive simulation, derivation, and review
-                    pulls toward work you actually care about.
-                  </p>
-
-                  <div className="objective-grid">
-                    {OBJECTIVE_TYPES.map((obj) => {
-                      const active = objectiveType === obj.id;
-                      return (
-                        <button
-                          key={obj.id}
-                          type="button"
-                          className={`objective-row ${active ? "is-selected" : ""}`}
-                          onClick={() => {
-                            setObjectiveType(obj.id);
-                            setDesiredOutcome(obj.starters[0]);
-                          }}
-                        >
-                          <strong>{obj.label}</strong>
-                          <small>{obj.detail}</small>
-                        </button>
-                      );
-                    })}
+                      </div>
+                    </DisclosurePanel>
                   </div>
+                )}
 
-                  <div className="outcome-starters">
-                    <span className="pref-label">Outcome templates</span>
-                    <div className="starter-chip-row">
-                      {OBJECTIVE_TYPES.find((o) => o.id === objectiveType)?.starters.map(
-                        (starter) => (
-                          <button
-                            key={starter}
+                {stage === 3 && (
+                  <div className="stage-content">
+                    <h1 tabIndex={-1} data-step-focus="">
+                      What does success look like?
+                    </h1>
+                    <p className="stage-subtitle">
+                      Name your goal so every interactive simulation, derivation, and review
+                      pulls toward work you actually care about.
+                    </p>
+
+                    <div className="objective-grid aui-highlight-group">
+                      {OBJECTIVE_TYPES.map((obj) => {
+                        const active = objectiveType === obj.id;
+                        return (
+                          <PressableChoice
+                            key={obj.id}
                             type="button"
-                            className={desiredOutcome === starter ? "is-selected" : ""}
-                            onClick={() => setDesiredOutcome(starter)}
+                            surface="card"
+                            className={`objective-row aui-selectable-item ${active ? "is-selected" : ""}`}
+                            onClick={() => {
+                              setObjectiveType(obj.id);
+                              setDesiredOutcome(obj.starters[0]);
+                            }}
                           >
-                            {starter}
-                          </button>
-                        ),
-                      )}
+                            {active && (
+                              <GlidingHighlightSurface layoutId="onb-objective-card" />
+                            )}
+                            <span className="aui-item-content">
+                              <strong>{obj.label}</strong>
+                              <small>{obj.detail}</small>
+                            </span>
+                          </PressableChoice>
+                        );
+                      })}
                     </div>
-                  </div>
 
-                  <label className="pref-label" htmlFor="desired-outcome-input">
-                    Your desired outcome in your own words
-                  </label>
-                  <textarea
-                    id="desired-outcome-input"
-                    rows={3}
-                    maxLength={500}
-                    value={desiredOutcome}
-                    onChange={(e) => {
-                      setDesiredOutcome(e.target.value);
-                      setError("");
-                    }}
-                    placeholder={`e.g. Master ${primarySubject} deeply enough to design systems from scratch…`}
-                    className="onboarding-textarea"
-                  />
-
-                  <div className="timeline-row">
-                    <span className="pref-label">Target horizon</span>
-                    <div className="timeline-pills">
-                      {TIMELINE_OPTIONS.map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          className={targetTimeline === t.id ? "is-selected" : ""}
-                          onClick={() => setTargetTimeline(t.id)}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {stage === 4 && (
-                <div key="stage-4" className="stage-content curve-fade-enter">
-                  {quizActive && quiz ? (
-                    <>
-                      <h1>Calibrating your {primarySubject} level</h1>
-                      <p className="stage-subtitle">
-                        Answer candidly—or mark “Not sure yet” where a concept feels fuzzy.
-                        Auto-Adapt uses this calibration from your first lesson.
-                      </p>
-                      <PlacementQuizStudio
-                        quiz={quiz}
-                        onSubmit={handleQuizSubmit}
-                        onComplete={() => {
-                          setQuizActive(false);
-                          setSelectedSynthModule(0);
-                          setStage(5);
-                        }}
-                        onDeferLater={() => void finalizeWithoutQuiz("pending_mandatory")}
-                        canSkipFresh={quizReq.canSkip}
-                        onSkipFresh={() => void finalizeWithoutQuiz("skipped_fresh")}
-                        submitting={saving}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <h1>
-                        {quizReq.mandatory
-                          ? `Quick calibration check for ${primarySubject}`
-                          : "Verify now—or open your foundations path"}
-                      </h1>
-                      <p className="stage-subtitle">{quizReq.reason}</p>
-
-                      <dl className="calibration-spec-list">
-                        <div>
-                          <dt>Scope</dt>
-                          <dd>5 progressive checks spanning intuition through L5 nuance (~2 min)</dd>
-                        </div>
-                        <div>
-                          <dt>Auto-Adapt seed</dt>
-                          <dd>Skips material you already prove and highlights exact learning targets</dd>
-                        </div>
-                        <div>
-                          <dt>Timing</dt>
-                          <dd>
-                            {quizReq.mandatory
-                              ? "Start now, or preview Lesson 1 first and finish calibration before Module 2."
-                              : "Optional when starting fresh—your L1 foundations track unlocks immediately."}
-                          </dd>
-                        </div>
-                      </dl>
-
-                      <div className="quiz-gate-cta-stack">
-                        {quizReq.mandatory ? (
-                          <>
-                            <button
+                    <div className="outcome-starters">
+                      <span className="pref-label">Outcome templates</span>
+                      <div className="starter-chip-row">
+                        {OBJECTIVE_TYPES.find((o) => o.id === objectiveType)?.starters.map(
+                          (starter) => (
+                            <PressableChoice
+                              key={starter}
                               type="button"
-                              className="onboarding-primary-btn"
-                              disabled={quizLoading || saving}
-                              onClick={() => void launchQuiz()}
+                              surface="button"
+                              className={desiredOutcome === starter ? "is-selected" : ""}
+                              onClick={() => setDesiredOutcome(starter)}
                             >
-                              {quizLoading
-                                ? "Generating calibration checks…"
-                                : "Start 2-minute calibration quiz →"}
-                            </button>
-                            <button
-                              type="button"
-                              className="onboarding-secondary-btn"
-                              disabled={quizLoading || saving}
-                              onClick={() => void finalizeWithoutQuiz("pending_mandatory")}
-                            >
-                              {synthesizing
-                                ? "Building provisional path…"
-                                : "Start quiz later (preview Lesson 1 first)"}
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="onboarding-primary-btn"
-                              disabled={saving || quizLoading}
-                              onClick={() => void finalizeWithoutQuiz("skipped_fresh")}
-                            >
-                              {synthesizing
-                                ? "Building your foundations path…"
-                                : "Skip quiz & build foundations path →"}
-                            </button>
-                            <button
-                              type="button"
-                              className="onboarding-secondary-btn"
-                              disabled={saving || quizLoading}
-                              onClick={() => void launchQuiz()}
-                            >
-                              {quizLoading
-                                ? "Generating optional check…"
-                                : "Try a 5-question check anyway"}
-                            </button>
-                          </>
+                              {starter}
+                            </PressableChoice>
+                          ),
                         )}
                       </div>
-                    </>
-                  )}
-                </div>
-              )}
+                    </div>
 
-              {error && (
-                <p className="onboarding-inline-error" role="alert">
-                  {error}
-                </p>
-              )}
+                    <label className="pref-label" htmlFor="desired-outcome-input">
+                      Your desired outcome in your own words
+                    </label>
+                    <textarea
+                      ref={outcomeScope}
+                      id="desired-outcome-input"
+                      rows={3}
+                      maxLength={500}
+                      value={desiredOutcome}
+                      aria-invalid={Boolean(error)}
+                      onChange={(e) => {
+                        setDesiredOutcome(e.target.value);
+                        setError("");
+                      }}
+                      placeholder={`e.g. Master ${primarySubject} deeply enough to design systems from scratch…`}
+                      className="onboarding-textarea"
+                    />
+
+                    <div className="timeline-row">
+                      <span className="pref-label">Target horizon</span>
+                      <div className="timeline-pills aui-highlight-group">
+                        {TIMELINE_OPTIONS.map((t) => {
+                          const selected = targetTimeline === t.id;
+                          return (
+                            <PressableChoice
+                              key={t.id}
+                              type="button"
+                              surface="button"
+                              className={`aui-selectable-item ${selected ? "is-selected" : ""}`}
+                              onClick={() => setTargetTimeline(t.id)}
+                            >
+                              {selected && (
+                                <GlidingHighlightSurface
+                                  layoutId="onb-timeline-pill"
+                                  className="aui-gliding-pill"
+                                />
+                              )}
+                              <span className="aui-item-content">{t.label}</span>
+                            </PressableChoice>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {stage === 4 && (
+                  <div className="stage-content">
+                    {quizActive && quiz ? (
+                      <>
+                        <h1 tabIndex={-1} data-step-focus="">
+                          Calibrating your {primarySubject} level
+                        </h1>
+                        <p className="stage-subtitle">
+                          Answer candidly—or mark “Not sure yet” where a concept feels fuzzy.
+                          Auto-Adapt uses this calibration from your first lesson.
+                        </p>
+                        <PlacementQuizStudio
+                          quiz={quiz}
+                          onSubmit={handleQuizSubmit}
+                          onComplete={() => {
+                            setQuizActive(false);
+                            setSelectedSynthModule(0);
+                            setStageDirect(5);
+                          }}
+                          onDeferLater={() => void finalizeWithoutQuiz("pending_mandatory")}
+                          canSkipFresh={quizReq.canSkip}
+                          onSkipFresh={() => void finalizeWithoutQuiz("skipped_fresh")}
+                          submitting={saving}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <h1 tabIndex={-1} data-step-focus="">
+                          {quizReq.mandatory
+                            ? `Quick calibration check for ${primarySubject}`
+                            : "Verify now—or open your foundations path"}
+                        </h1>
+                        <p className="stage-subtitle">{quizReq.reason}</p>
+
+                        <dl className="calibration-spec-list">
+                          <div>
+                            <dt>Scope</dt>
+                            <dd>
+                              5 progressive checks spanning intuition through L5 nuance (~2 min)
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Auto-Adapt seed</dt>
+                            <dd>
+                              Skips material you already prove and highlights exact learning targets
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Timing</dt>
+                            <dd>
+                              {quizReq.mandatory
+                                ? "Start now, or preview Lesson 1 first and finish calibration before Module 2."
+                                : "Optional when starting fresh—your L1 foundations track unlocks immediately."}
+                            </dd>
+                          </div>
+                        </dl>
+
+                        <div className="quiz-gate-cta-stack">
+                          {quizReq.mandatory ? (
+                            <>
+                              <StatusButton
+                                className="onboarding-primary-btn"
+                                disabled={saving}
+                                busy={quizLoading}
+                                shine
+                                label={
+                                  quizLoading
+                                    ? "Generating calibration checks…"
+                                    : "Start 2-minute calibration quiz →"
+                                }
+                                onClick={() => void launchQuiz()}
+                              />
+                              <StatusButton
+                                className="onboarding-secondary-btn"
+                                disabled={quizLoading}
+                                busy={saving}
+                                label={
+                                  synthesizing
+                                    ? "Building provisional path…"
+                                    : "Start quiz later (preview Lesson 1 first)"
+                                }
+                                onClick={() => void finalizeWithoutQuiz("pending_mandatory")}
+                              />
+                            </>
+                          ) : (
+                            <>
+                              <StatusButton
+                                className="onboarding-primary-btn"
+                                disabled={quizLoading}
+                                busy={saving}
+                                shine
+                                label={
+                                  synthesizing
+                                    ? "Building your foundations path…"
+                                    : "Skip quiz & build foundations path →"
+                                }
+                                onClick={() => void finalizeWithoutQuiz("skipped_fresh")}
+                              />
+                              <StatusButton
+                                className="onboarding-secondary-btn"
+                                disabled={saving}
+                                busy={quizLoading}
+                                label={
+                                  quizLoading
+                                    ? "Generating optional check…"
+                                    : "Try a 5-question check anyway"
+                                }
+                                onClick={() => void launchQuiz()}
+                              />
+                            </>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </OnboardingFormSteps>
+
+              <AnimatePresence initial={false}>
+                {error && (
+                  <motion.p
+                    key={error}
+                    className="onboarding-inline-error"
+                    role="alert"
+                    initial={{ opacity: 0, y: 6, filter: auiBlur.icon }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      filter: "blur(0px)",
+                      transition: auiTransition.reveal,
+                    }}
+                    exit={{ opacity: 0, transition: auiTransition.fade }}
+                  >
+                    {error}
+                  </motion.p>
+                )}
+              </AnimatePresence>
 
               {stage < 4 && (
                 <footer className="onboarding-stage-footer">
-                  <button
+                  <PressableChoice
                     type="button"
+                    surface="button"
                     className="onboarding-ghost-btn"
                     disabled={stage === 0}
                     onClick={() => goStage(stage - 1)}
                   >
                     ← Back
-                  </button>
+                  </PressableChoice>
 
-                  <button
-                    type="button"
+                  <StatusButton
                     className="onboarding-primary-btn"
+                    shine
+                    label={stage === 3 ? "Continue to Calibration →" : "Continue →"}
                     onClick={() => goStage(stage + 1)}
-                  >
-                    {stage === 3 ? "Continue to Calibration →" : "Continue →"}
-                  </button>
+                  />
                 </footer>
               )}
 
               {stage === 4 && !quizActive && (
                 <footer className="onboarding-stage-footer">
-                  <button
+                  <PressableChoice
                     type="button"
+                    surface="button"
                     className="onboarding-ghost-btn"
                     disabled={saving || quizLoading}
                     onClick={() => goStage(3)}
                   >
                     ← Back
-                  </button>
+                  </PressableChoice>
                 </footer>
               )}
             </section>

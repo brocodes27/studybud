@@ -98,13 +98,22 @@
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.quiz-option-btn:hover {
-  border-color: var(--muted, #8b9293);
+.quiz-option-row-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .quiz-option-btn:hover {
+    border-color: var(--muted, #8b9293);
+  }
 }
 
 .quiz-option-btn.is-selected {
-  border-color: var(--mint, #61e4be);
-  background: var(--raised, #202628);
+  border-color: var(--line, #2a3032);
+  background: var(--surface, #191e20);
 }
 
 .quiz-option-letter {
@@ -528,4 +537,210 @@
   .curve-dial-sweep {
     transition: none !important;
   }
+
+  .aui-shine-sweep,
+  .aui-particles {
+    display: none !important;
+    animation: none !important;
+  }
+}
+
+/* Animate UI Primitives (Path C motion/react layout & surface styling) */
+.aui-highlight-group {
+  position: relative;
+  isolation: isolate;
+}
+
+.aui-selectable-item {
+  position: relative;
+  overflow: hidden;
+}
+
+.aui-item-content {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+}
+
+.quiz-option-row-inner.aui-item-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.confidence-toggle .aui-selectable-item .aui-item-content,
+.minutes-pills .aui-selectable-item .aui-item-content,
+.timeline-pills .aui-selectable-item .aui-item-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+}
+
+.adapt-tier-buttons .aui-selectable-item .aui-item-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 100%;
+}
+
+.aui-gliding-surface,
+.aui-gliding-pill,
+.aui-gliding-card {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--mint-soft, rgba(97, 228, 190, 0.12));
+  box-shadow: inset 0 0 0 1px var(--mint, #61e4be);
+}
+
+.aui-gliding-pill {
+  background: var(--mint-soft, rgba(97, 228, 190, 0.16));
+}
+
+.aui-gliding-card {
+  background: var(--mint-soft, rgba(97, 228, 190, 0.08));
+}
+
+.confidence-toggle button.is-active {
+  background: transparent;
+  color: var(--ink, #e7e9e7);
+  font-weight: 600;
+}
+
+.adapt-tier-buttons button.is-selected {
+  border-color: var(--line, #2a3032);
+  background: var(--paper, #15191a);
+}
+
+.auto-adapt-popover .adapt-switch.is-on {
+  flex-direction: row-reverse;
+  padding: 3px 6px 3px 9px;
+}
+
+.auto-adapt-popover .adapt-switch small {
+  line-height: 1;
+}
+
+.aui-status-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.aui-status-inner {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.aui-status-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.aui-shine-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.28) 48%,
+    transparent 72%
+  );
+  transform: translateX(-130%);
+  animation: aui-shine-glide 4.6s cubic-bezier(0.23, 1, 0.32, 1) 0.9s infinite;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .aui-status-btn.has-shine:hover:not(:disabled) .aui-shine-sweep {
+    animation-duration: 1.4s;
+  }
+}
+
+@keyframes aui-shine-glide {
+  0%,
+  55% {
+    transform: translateX(-130%);
+  }
+  85%,
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+.aui-swap-grid {
+  display: inline-grid;
+  align-items: center;
+}
+
+.aui-swap-ghost {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.aui-swap-live {
+  grid-area: 1 / 1;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.aui-swap-inline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.aui-sliding-number {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+.aui-digit-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0.62ch;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
+.aui-celebration-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aui-particles {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.aui-particle-dot {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
 }

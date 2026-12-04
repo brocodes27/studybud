@@ -1,10 +1,17 @@
 {
-  "version": 1,
   "skills": {
+    "animate-ui": {
+      "commit": "a8782891b34d92d9fdfbbecfb5f3ae735d84644b",
+      "computedHash": "710bd3633fad70b19a4071744d6f677354ffdc28e44f1a1b633f5dcb8447608e",
+      "skillPath": "skills/animate-ui/SKILL.md",
+      "source": "imskyleen/animate-ui",
+      "sourceType": "github"
+    },
     "remotion-best-practices": {
+      "computedHash": "6d95ef1be580b1459d51e9cdf7108fa9b748f19ee5f62660bb28ab64fc2e6a3c",
       "source": "remotion-dev/skills",
-      "sourceType": "github",
-      "computedHash": "df654933e451556147e384078c3fbdbac997cb0fe4d2f2db7642000c239304c5"
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

@@ -54,6 +54,31 @@ import {
   SubjectGlyphSvg,
 } from "../onboarding/OnboardingIllustrations.tsx";
 import {
+  AnimateUIProvider,
+  CelebrationParticles,
+  CountingNumber,
+  DisclosurePanel,
+  GlidingHighlightSurface,
+  OnboardingFormSteps,
+  PopCheck,
+  PressableChoice,
+  ReducedMotionConfig,
+  SlidingNumber,
+  StaggerGroup,
+  StaggerItem,
+  StatusButton,
+  SwapText,
+  ThemeWipeButton,
+  blur,
+  ease,
+  scale,
+  scaleTransition,
+  shift,
+  spring,
+  stagger,
+  transition,
+} from "../onboarding/animateUiMotion.tsx";
+import {
   buildFallbackLearningPath,
   CURATED_SKILL_DOMAINS,
   parseOnboardingProfile,
@@ -2306,4 +2331,135 @@ test("visualDirection defaults non-video prompts to interactive, rejects motion 
     Math.abs(t1.y - t2.y) >= 36 || t2.x >= t1End,
     "Overlapping bottom callouts should either fit side-by-side cleanly or separate into distinct rows",
   );
+});
+
+test("Animate UI canonical onboarding tokens and tempo scaling match specification", () => {
+  assert.deepEqual(ease.out, [0.23, 1, 0.32, 1]);
+  assert.equal(spring.press.stiffness, 550);
+  assert.equal(spring.selection.stiffness, 300);
+  assert.equal(spring.pop.stiffness, 400);
+  assert.equal(spring.thumb.stiffness, 300);
+  assert.equal(transition.panelIn.duration, 0.3);
+  assert.equal(transition.panelOut.duration, 0.15);
+  assert.equal(transition.disclosure.duration, 0.35);
+  assert.equal(scale.press, 0.97);
+  assert.equal(scale.choice, 0.985);
+  assert.equal(scale.popover, 0.8);
+  assert.equal(blur.panel, "blur(5px)");
+  assert.equal(blur.surface, "blur(4px)");
+  assert.equal(shift.step, 24);
+  assert.equal(stagger.stack, 0.03);
+
+  const slowSpring = scaleTransition(spring.press, 2) as {
+    stiffness: number;
+    damping: number;
+  };
+  assert.equal(slowSpring.stiffness, 137.5);
+  assert.equal(slowSpring.damping, 15);
+
+  const slowTween = scaleTransition(transition.panelIn, 2) as {
+    duration: number;
+  };
+  assert.equal(slowTween.duration, 0.6);
+});
+
+test("Animate UI onboarding primitives render SSR-safely with expected markup", () => {
+  const html = renderToStaticMarkup(
+    React.createElement(
+      AnimateUIProvider,
+      { tempo: 1 },
+      React.createElement(
+        ReducedMotionConfig,
+        null,
+        React.createElement(
+          OnboardingFormSteps,
+          { stepKey: 1, direction: 1, className: "ssr-step-wrap" },
+          React.createElement(
+            PressableChoice,
+            { className: "aui-selectable-item", type: "button" },
+            React.createElement(GlidingHighlightSurface, { layoutId: "test-surface" }),
+            React.createElement(PopCheck, { visible: true }, React.createElement("span", null, "ok")),
+            React.createElement(PopCheck, { visible: false }, React.createElement("span", null, "hidden-check")),
+          ),
+          React.createElement(
+            DisclosurePanel,
+            { open: true },
+            React.createElement("p", null, "disclosure-open-body"),
+          ),
+          React.createElement(
+            DisclosurePanel,
+            { open: false },
+            React.createElement("p", null, "disclosure-closed-body"),
+          ),
+          React.createElement(StatusButton, { shine: true, label: "Continue" }),
+          React.createElement(SwapText, {
+            text: "Hide",
+            reserveOptions: ["Show", "Hide"],
+          }),
+          React.createElement(SlidingNumber, { value: 42 }),
+          React.createElement(CountingNumber, { value: 88, suffix: "%" }),
+          React.createElement(CelebrationParticles, { active: true }),
+          React.createElement(ThemeWipeButton, {
+            lightTheme: false,
+            onToggle: () => {},
+            sunIcon: React.createElement("span", null, "sun"),
+            moonIcon: React.createElement("span", null, "moon"),
+          }),
+          React.createElement(
+            StaggerGroup,
+            null,
+            React.createElement(StaggerItem, null, React.createElement("span", null, "stagger-child")),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  assert.ok(html.includes("aui-gliding-surface"));
+  assert.ok(!html.includes("hidden-check"));
+  assert.ok(html.includes("disclosure-open-body"));
+  assert.ok(!html.includes("disclosure-closed-body"));
+  assert.ok(html.includes("aui-status-btn"));
+  assert.ok(html.includes("aui-shine-sweep"));
+  assert.ok(html.includes("Continue"));
+  assert.ok(html.includes("aui-swap-grid"));
+  assert.ok(html.includes("aui-swap-ghost"));
+  assert.ok(html.includes("aui-sliding-number"));
+  assert.ok(html.includes("aui-digit-slot"));
+  assert.ok(html.includes(">4<"));
+  assert.ok(html.includes(">2<"));
+  assert.ok(html.includes("88%"));
+  assert.ok(html.includes("aui-particles"));
+  assert.ok(html.includes("stagger-child"));
+});
+
+test("Animate UI onboarding source and CSS obey Purple Ban and media guards", () => {
+  const forbiddenPurpleRe =
+    /#(?:b48ce2|8b6caf|af94d1|9d83c8|e2defa|a855f7|9333ea|7c3aed|6366f1|8b5cf6|c5adff|b69adf|7c6cbe)/i;
+
+  const checkedFiles = [
+    "../onboarding/animateUiMotion.tsx",
+    "../onboarding/IntelligentOnboarding.tsx",
+    "../onboarding/PlacementQuizStudio.tsx",
+    "../onboarding/AutoAdaptControl.tsx",
+    "../onboarding/intelligent-onboarding.css",
+    "../onboarding/onboarding-shared.css",
+  ];
+
+  for (const rel of checkedFiles) {
+    const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+    assert.equal(
+      forbiddenPurpleRe.test(src),
+      false,
+      `Forbidden purple color found in ${rel}`,
+    );
+  }
+
+  const sharedCss = readFileSync(new URL("../onboarding/onboarding-shared.css", import.meta.url), "utf8");
+  const mainCss = readFileSync(new URL("../onboarding/intelligent-onboarding.css", import.meta.url), "utf8");
+  const combinedCss = `${sharedCss}\n${mainCss}`;
+
+  assert.ok(combinedCss.includes("@media (hover: hover) and (pointer: fine)"));
+  assert.ok(combinedCss.includes("@media (prefers-reduced-motion: reduce)"));
+  assert.ok(combinedCss.includes("::view-transition-new(root)"));
 });

@@ -10,12 +10,34 @@ import {
   CalibrationArcSvg,
   QuizCircuitSvg,
 } from "./OnboardingIllustrations";
+import {
+  AnimatePresence,
+  CelebrationParticles,
+  CountingNumber,
+  DisclosurePanel,
+  GlidingHighlightSurface,
+  OnboardingFormSteps,
+  PopCheck,
+  PressableChoice,
+  SlidingNumber,
+  StaggerGroup,
+  StaggerItem,
+  StatusButton,
+  SwapText,
+  motion,
+  spring,
+  transition as auiTransition,
+  blur as auiBlur,
+  useShake,
+} from "./animateUiMotion";
 import "./onboarding-shared.css";
 
 interface PlacementQuizStudioProps {
   quiz: PlacementQuiz;
-  onSubmit: (_answers: QuizAnswerInput[]) => Promise<QuizEvaluationResult>;
-  onComplete: (_result: QuizEvaluationResult) => void;
+  /* eslint-disable no-unused-vars */
+  onSubmit: (answers: QuizAnswerInput[]) => Promise<QuizEvaluationResult>;
+  onComplete: (result: QuizEvaluationResult) => void;
+  /* eslint-enable no-unused-vars */
   onDeferLater?: () => void;
   canSkipFresh?: boolean;
   onSkipFresh?: () => void;
@@ -31,23 +53,35 @@ export function PlacementQuizStudio({
   onSkipFresh,
   submitting = false,
 }: PlacementQuizStudioProps) {
-  const [index, setIndex] = useState(0);
+  const [{ index, direction }, setStepState] = useState<{
+    index: number;
+    direction: 1 | -1;
+  }>({ index: 0, direction: 1 });
   const [answers, setAnswers] = useState<Record<string, QuizAnswerInput>>({});
   const [result, setResult] = useState<QuizEvaluationResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showBreakdown, setShowBreakdown] = useState(false);
 
+  const [cardScope, shakeCard] = useShake<HTMLDivElement>();
+
   const questions = quiz.questions;
   const current = questions[index];
   const currentAnswer = current ? answers[current.id] : undefined;
 
   useEffect(() => {
-    setIndex(0);
+    setStepState({ index: 0, direction: 1 });
     setAnswers({});
     setResult(null);
     setError("");
   }, [quiz.id]);
+
+  const setQuestionIndex = (nextIndex: number) => {
+    setStepState((prev) => ({
+      index: nextIndex,
+      direction: nextIndex >= prev.index ? 1 : -1,
+    }));
+  };
 
   const selectChoice = (choice: number) => {
     if (!current || busy) return;
@@ -87,7 +121,7 @@ export function PlacementQuizStudio({
     };
     setAnswers(nextAnswers);
     if (index < questions.length - 1) {
-      setIndex(index + 1);
+      setQuestionIndex(index + 1);
     } else {
       void finishQuiz(nextAnswers);
     }
@@ -120,10 +154,11 @@ export function PlacementQuizStudio({
     if (!current || busy) return;
     if (!currentAnswer) {
       setError("Pick an option or mark “Not sure yet” so Curve maps your edge cleanly.");
+      shakeCard();
       return;
     }
     if (index < questions.length - 1) {
-      setIndex(index + 1);
+      setQuestionIndex(index + 1);
     } else {
       void finishQuiz();
     }
@@ -132,17 +167,30 @@ export function PlacementQuizStudio({
   if (result) {
     const tierInfo = TIER_METADATA[result.calibratedTier];
     return (
-      <div className="quiz-calibration-result curve-fade-enter">
+      <motion.div
+        className="quiz-calibration-result"
+        initial={{ opacity: 0, filter: auiBlur.panel, y: 10 }}
+        animate={{
+          opacity: 1,
+          filter: "blur(0px)",
+          y: 0,
+          transition: auiTransition.panelIn,
+        }}
+      >
         <div className="calibration-hero">
-          <CalibrationArcSvg
-            masteryScore={result.scorePct}
-            recommendedTier={result.calibratedTier}
-          />
+          <div className="aui-celebration-anchor">
+            <CelebrationParticles />
+            <CalibrationArcSvg
+              masteryScore={result.scorePct}
+              recommendedTier={result.calibratedTier}
+            />
+          </div>
           <div className="calibration-summary">
             <span className="editorial-note">Calibrated starting level</span>
             <h3>{tierInfo.shortLabel}</h3>
             <p>
-              {result.correctCount} of {result.questionCount} calibrated checks verified.{" "}
+              <CountingNumber value={result.correctCount} /> of {result.questionCount} calibrated
+              checks verified (<CountingNumber value={result.scorePct} suffix="%" />).{" "}
               {tierInfo.summary}
             </p>
           </div>
@@ -152,14 +200,16 @@ export function PlacementQuizStudio({
           <div className="calibration-col">
             <h4>Verified strengths</h4>
             {result.strengths.length ? (
-              <div className="calibration-chips">
+              <StaggerGroup className="calibration-chips">
                 {result.strengths.map((s) => (
-                  <span key={s} className="calib-chip is-strength">
-                    <AnimatedCheckSvg size={13} />
-                    <span>{s}</span>
-                  </span>
+                  <StaggerItem key={s}>
+                    <span className="calib-chip is-strength">
+                      <AnimatedCheckSvg size={13} />
+                      <span>{s}</span>
+                    </span>
+                  </StaggerItem>
                 ))}
-              </div>
+              </StaggerGroup>
             ) : (
               <p className="calib-empty">
                 We’ll start from clear concrete building blocks so every step locks in.
@@ -170,13 +220,13 @@ export function PlacementQuizStudio({
           <div className="calibration-col">
             <h4>Targeted next gaps</h4>
             {result.gaps.length ? (
-              <div className="calibration-chips">
+              <StaggerGroup className="calibration-chips">
                 {result.gaps.map((g) => (
-                  <span key={g} className="calib-chip is-gap">
-                    {g}
-                  </span>
+                  <StaggerItem key={g}>
+                    <span className="calib-chip is-gap">{g}</span>
+                  </StaggerItem>
                 ))}
-              </div>
+              </StaggerGroup>
             ) : (
               <p className="calib-empty">
                 No immediate gaps found—Curve will skip elementary review and unlock deeper work.
@@ -186,18 +236,30 @@ export function PlacementQuizStudio({
         </div>
 
         <div className="calibration-breakdown-toggle">
-          <button
+          <PressableChoice
             type="button"
+            surface="button"
             className="onboarding-ghost-btn"
             onClick={() => setShowBreakdown((v) => !v)}
             aria-expanded={showBreakdown}
           >
-            <span>{showBreakdown ? "Hide question review" : "Inspect question explanations"}</span>
-            <span aria-hidden="true">{showBreakdown ? "▴" : "▾"}</span>
-          </button>
+            <SwapText
+              text={
+                showBreakdown ? "Hide question review" : "Inspect question explanations"
+              }
+            />
+            <motion.span
+              aria-hidden="true"
+              style={{ display: "inline-block" }}
+              animate={{ rotate: showBreakdown ? 180 : 0 }}
+              transition={auiTransition.disclosure}
+            >
+              ▾
+            </motion.span>
+          </PressableChoice>
         </div>
 
-        {showBreakdown && (
+        <DisclosurePanel open={showBreakdown}>
           <div className="calibration-breakdown-list">
             {result.breakdown.map((item, idx) => (
               <div
@@ -209,26 +271,31 @@ export function PlacementQuizStudio({
                     Q{idx + 1} · {item.concept}
                   </strong>
                   <span>
-                    {item.correct ? "Verified" : item.skipped ? "Marked target" : "Needs review"}
+                    {item.correct
+                      ? "Verified"
+                      : item.skipped
+                        ? "Marked target"
+                        : "Needs review"}
                   </span>
                 </div>
                 <p>{item.explanation}</p>
               </div>
             ))}
           </div>
-        )}
+        </DisclosurePanel>
 
         <div className="quiz-footer-actions">
-          <button
-            type="button"
+          <StatusButton
             className="onboarding-primary-btn"
-            disabled={submitting}
+            busy={submitting}
+            shine
+            label={
+              submitting ? "Tailoring your path…" : "Apply calibration & open path →"
+            }
             onClick={() => onComplete(result)}
-          >
-            {submitting ? "Tailoring your path…" : "Apply calibration & open path →"}
-          </button>
+          />
         </div>
-      </div>
+      </motion.div>
     );
   }
 
@@ -243,149 +310,204 @@ export function PlacementQuizStudio({
     return "answered";
   });
 
+  const isGuess = currentAnswer?.confidence === "guess";
+
   return (
     <div className="placement-quiz-studio">
       <QuizCircuitSvg
         currentIndex={index}
         totalQuestions={questions.length}
         answeredStates={answeredStates}
-        activeConfidence={
-          currentAnswer?.confidence === "guess" ? 2 : currentAnswer ? 4 : 3
-        }
+        activeConfidence={isGuess ? 2 : currentAnswer ? 4 : 3}
       />
 
       <div className="quiz-progress-header">
         <div className="quiz-concept-meta">
           <span className="quiz-step-pill">
-            Check {index + 1} of {questions.length}
+            Check <SlidingNumber value={index + 1} /> of {questions.length}
           </span>
-          <span className="quiz-concept-tag">{current.concept}</span>
+          <span className="quiz-concept-tag">
+            <SwapText text={current.concept} />
+          </span>
         </div>
         <div
           className="quiz-difficulty-meter"
           aria-label={`Difficulty level ${current.difficulty} of 5`}
         >
-          {[1, 2, 3, 4, 5].map((lvl) => (
-            <span
-              key={lvl}
-              className={`diff-bar ${lvl <= current.difficulty ? "is-lit" : ""}`}
-            />
-          ))}
+          {[1, 2, 3, 4, 5].map((lvl) => {
+            const lit = lvl <= current.difficulty;
+            return (
+              <motion.span
+                key={lvl}
+                className={`diff-bar ${lit ? "is-lit" : ""}`}
+                animate={{ scaleY: lit ? 1 : 0.72, opacity: lit ? 1 : 0.45 }}
+                transition={spring.pop}
+              />
+            );
+          })}
           <small>L{current.difficulty}</small>
         </div>
       </div>
 
-      <div key={current.id} className="quiz-question-card curve-fade-enter">
-        <h3 className="quiz-prompt">{current.prompt}</h3>
+      <OnboardingFormSteps stepKey={current.id} direction={direction}>
+        <div ref={cardScope} className="quiz-question-card">
+          <h3 className="quiz-prompt" tabIndex={-1} data-step-focus="">
+            {current.prompt}
+          </h3>
 
-        <div className="quiz-options-grid" role="radiogroup" aria-label={current.prompt}>
-          {current.options.map((opt, optIdx) => {
-            const selected =
-              currentAnswer?.choice === optIdx && currentAnswer?.confidence !== "skip";
-            return (
-              <button
-                key={`${current.id}:${optIdx}`}
-                type="button"
-                className={`quiz-option-btn ${selected ? "is-selected" : ""}`}
-                onClick={() => selectChoice(optIdx)}
-                role="radio"
-                aria-checked={selected}
-              >
-                <span className="quiz-option-letter">
-                  {String.fromCharCode(65 + optIdx)}
-                </span>
-                <span className="quiz-option-text">{opt}</span>
-                {selected && (
-                  <span className="quiz-option-check">
-                    <AnimatedCheckSvg size={14} />
+          <div
+            className="quiz-options-grid aui-highlight-group"
+            role="radiogroup"
+            aria-label={current.prompt}
+          >
+            {current.options.map((opt, optIdx) => {
+              const selected =
+                currentAnswer?.choice === optIdx && currentAnswer?.confidence !== "skip";
+              return (
+                <PressableChoice
+                  key={`${current.id}:${optIdx}`}
+                  type="button"
+                  surface="card"
+                  className={`quiz-option-btn aui-selectable-item ${selected ? "is-selected" : ""}`}
+                  onClick={() => selectChoice(optIdx)}
+                  role="radio"
+                  aria-checked={selected}
+                >
+                  {selected && (
+                    <GlidingHighlightSurface layoutId={`quiz-opt-${current.id}`} />
+                  )}
+                  <span className="quiz-option-row-inner aui-item-content">
+                    <span className="quiz-option-letter">
+                      {String.fromCharCode(65 + optIdx)}
+                    </span>
+                    <span className="quiz-option-text">{opt}</span>
+                    <PopCheck visible={selected} className="quiz-option-check">
+                      <AnimatedCheckSvg size={14} />
+                    </PopCheck>
                   </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="quiz-confidence-row">
-          <div className="confidence-toggle" role="group" aria-label="Answer confidence">
-            <button
-              type="button"
-              className={currentAnswer?.confidence !== "guess" ? "is-active" : ""}
-              onClick={() => toggleConfidence("sure")}
-            >
-              Solid answer
-            </button>
-            <button
-              type="button"
-              className={currentAnswer?.confidence === "guess" ? "is-active" : ""}
-              onClick={() => toggleConfidence("guess")}
-            >
-              Educated guess
-            </button>
+                </PressableChoice>
+              );
+            })}
           </div>
 
-          <button
-            type="button"
-            className="quiz-skip-question-btn"
-            onClick={skipCurrentQuestion}
-            disabled={busy}
-          >
-            Not sure yet — mark as learning target
-          </button>
-        </div>
-      </div>
+          <div className="quiz-confidence-row">
+            <div
+              className="confidence-toggle aui-highlight-group"
+              role="group"
+              aria-label="Answer confidence"
+            >
+              <button
+                type="button"
+                className={`aui-selectable-item ${!isGuess ? "is-active" : ""}`}
+                onClick={() => toggleConfidence("sure")}
+              >
+                {!isGuess && (
+                  <GlidingHighlightSurface
+                    layoutId="quiz-confidence-pill"
+                    className="aui-gliding-pill"
+                  />
+                )}
+                <span className="aui-item-content">Solid answer</span>
+              </button>
+              <button
+                type="button"
+                className={`aui-selectable-item ${isGuess ? "is-active" : ""}`}
+                onClick={() => toggleConfidence("guess")}
+              >
+                {isGuess && (
+                  <GlidingHighlightSurface
+                    layoutId="quiz-confidence-pill"
+                    className="aui-gliding-pill"
+                  />
+                )}
+                <span className="aui-item-content">Educated guess</span>
+              </button>
+            </div>
 
-      {error && (
-        <p className="onboarding-inline-error" role="alert">
-          {error}
-        </p>
-      )}
+            <PressableChoice
+              type="button"
+              surface="button"
+              className="quiz-skip-question-btn"
+              onClick={skipCurrentQuestion}
+              disabled={busy}
+            >
+              Not sure yet — mark as learning target
+            </PressableChoice>
+          </div>
+        </div>
+      </OnboardingFormSteps>
+
+      <AnimatePresence initial={false}>
+        {error && (
+          <motion.p
+            key={error}
+            className="onboarding-inline-error"
+            role="alert"
+            initial={{ opacity: 0, y: 6, filter: auiBlur.icon }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              filter: "blur(0px)",
+              transition: auiTransition.reveal,
+            }}
+            exit={{ opacity: 0, transition: auiTransition.fade }}
+          >
+            {error}
+          </motion.p>
+        )}
+      </AnimatePresence>
 
       <div className="quiz-footer-actions">
         <div className="quiz-secondary-links">
           {index > 0 && (
-            <button
+            <PressableChoice
               type="button"
+              surface="button"
               className="onboarding-ghost-btn"
-              onClick={() => setIndex((i) => Math.max(0, i - 1))}
+              onClick={() => setQuestionIndex(Math.max(0, index - 1))}
               disabled={busy}
             >
               ← Previous
-            </button>
+            </PressableChoice>
           )}
           {onDeferLater && (
-            <button
+            <PressableChoice
               type="button"
+              surface="button"
               className="onboarding-ghost-btn"
               onClick={onDeferLater}
               disabled={busy}
             >
               Finish later
-            </button>
+            </PressableChoice>
           )}
           {canSkipFresh && onSkipFresh && (
-            <button
+            <PressableChoice
               type="button"
+              surface="button"
               className="onboarding-ghost-btn"
               onClick={onSkipFresh}
               disabled={busy}
             >
               Skip quiz (starting fresh)
-            </button>
+            </PressableChoice>
           )}
         </div>
 
-        <button
-          type="button"
+        <StatusButton
           className="onboarding-primary-btn"
-          disabled={busy || submitting}
+          disabled={submitting}
+          busy={busy}
+          shine
+          label={
+            busy
+              ? "Calibrating…"
+              : index === questions.length - 1
+                ? "See my calibration →"
+                : "Next check →"
+          }
           onClick={handleNext}
-        >
-          {busy
-            ? "Calibrating…"
-            : index === questions.length - 1
-              ? "See my calibration →"
-              : "Next check →"}
-        </button>
+        />
       </div>
     </div>
   );
